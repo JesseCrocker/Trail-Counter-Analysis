@@ -1,0 +1,122 @@
+/* Season step. Tokens only. */
+
+.season-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.season-controls .segmented {
+  align-self: flex-start;
+}
+
+.season-custom {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px 24px;
+}
+
+.season-boundary {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+
+.season-boundary legend {
+  padding: 0;
+  margin-bottom: 4px;
+}
+
+.season-boundary-fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.season-custom-help {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.season-errors {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: var(--radius);
+  border: 1px solid var(--status-critical);
+  background: var(--status-critical-bg);
+  font-size: 14px;
+}
+
+.season-errors .icon {
+  color: var(--status-critical-text);
+  margin-top: 2px;
+}
+
+.season-errors p {
+  margin: 0;
+}
+
+.season-errors-note {
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+.season-week .select {
+  min-width: 240px;
+}
+
+.season-summary {
+  position: relative;
+  padding: 12px 14px;
+  border-radius: var(--radius);
+  background: var(--surface-2);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 14px;
+}
+
+.season-summary p {
+  margin: 0;
+}
+
+.season-summary.is-stale > p,
+.season-summary.is-stale > ul {
+  opacity: 0.6;
+}
+
+.season-window {
+  font-weight: 600;
+  font-size: 15px;
+}
+
+.season-list,
+.season-outside {
+  color: var(--text-primary);
+}
+
+.season-outside-list {
+  margin: 0;
+  padding-left: 18px;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.season-updating {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+@media (max-width: 480px) {
+  .season-week .select {
+    min-width: 0;
+    width: 100%;
+  }
+}

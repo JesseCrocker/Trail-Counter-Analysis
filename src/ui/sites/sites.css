@@ -1,0 +1,548 @@
+/* Sites step: merge suggestions, counters table, sites table, combine dialog. Tokens only. */
+
+.sites-intro {
+  margin: 0;
+  font-size: 14px;
+  color: var(--text-secondary);
+  max-width: 72ch;
+}
+
+.sites-status:focus {
+  outline: none;
+}
+
+.sites-status:focus-visible .banner {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.sites-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.sites-heading {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.sites-section-help {
+  margin: 0;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.sites-error {
+  margin: 6px 0 0;
+  padding: 8px 10px;
+  border-radius: var(--radius);
+  border: 1px solid var(--status-critical);
+  background: var(--status-critical-bg);
+  font-size: 13px;
+  font-weight: 400;
+  white-space: normal;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.sites-error p {
+  margin: 0;
+}
+
+/* ---------------------------------------------------------------- Tables */
+
+/*
+ * Wide tables scroll inside their wrapper, never the page. `position: relative` makes the wrapper the containing
+ * block of absolutely positioned descendants (switch inputs, visually hidden labels), so they are clipped with the
+ * table instead of widening the page.
+ */
+.sites-table-wrap {
+  position: relative;
+  -webkit-overflow-scrolling: touch;
+}
+
+.sites-table-wrap:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.sites-table th[scope='row'] {
+  font-weight: 600;
+}
+
+.sites-table .nowrap,
+.sites-table .num-text {
+  white-space: nowrap;
+}
+
+.sites-table .num-text {
+  font-variant-numeric: tabular-nums;
+}
+
+.counters-name {
+  min-width: 140px;
+}
+
+.counters-name-text {
+  margin-right: 8px;
+  overflow-wrap: break-word;
+}
+
+.counters-site {
+  min-width: 190px;
+}
+
+.counters-select {
+  width: 100%;
+  min-width: 170px;
+}
+
+.new-site {
+  min-width: 260px;
+}
+
+.new-site-row,
+.site-rename-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.new-site-input,
+.site-rename-input {
+  flex: 1;
+  min-width: 120px;
+}
+
+/* Sites table: the site column stays in view while the settings scroll sideways. */
+
+.site-settings-table th:first-child {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  background: var(--surface-1);
+  box-shadow: 1px 0 0 var(--border);
+}
+
+.site-settings-table thead th:first-child {
+  z-index: 2;
+  background: var(--surface-2);
+}
+
+.sites-help {
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 6px 20px;
+  font-size: 13px;
+}
+
+.sites-help div {
+  min-width: 0;
+}
+
+.sites-help dt {
+  font-weight: 600;
+}
+
+.sites-help dd {
+  margin: 0;
+  color: var(--text-secondary);
+}
+
+.site-settings-table td {
+  vertical-align: top;
+}
+
+.site-settings-table th[scope='row'] {
+  vertical-align: top;
+}
+
+.site-name-cell {
+  min-width: 160px;
+}
+
+.site-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin: -4px 0;
+}
+
+/* Whole words wrap; a single word only breaks when it can't fit at all. */
+.site-name-text {
+  overflow-wrap: break-word;
+}
+
+.site-rename {
+  min-width: 280px;
+}
+
+.chips {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 160px;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px 4px 2px 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface-2);
+  font-size: 13px;
+  line-height: 22px;
+  white-space: nowrap;
+}
+
+.chip:not(:has(.chip-action)) {
+  padding-right: 10px;
+}
+
+.chip-text {
+  overflow-wrap: anywhere;
+}
+
+.chip-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-left: 4px;
+  padding: 1px 8px;
+  min-height: 24px;
+  border: 0;
+  border-left: 1px solid var(--border);
+  border-radius: 0 999px 999px 0;
+  background: transparent;
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.chip-action:hover {
+  background: var(--status-info-bg);
+}
+
+.cell-toggle {
+  white-space: nowrap;
+}
+
+.cell-toggle-state {
+  font-size: 13px;
+  color: var(--text-secondary);
+  min-width: 2em;
+}
+
+.site-overlap {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 250px;
+}
+
+.site-notes-cell {
+  min-width: 170px;
+}
+
+.site-notes-input {
+  width: 100%;
+  min-width: 150px;
+}
+
+.site-actions-cell {
+  text-align: right;
+  white-space: nowrap;
+}
+
+/* ---------------------------------------------------------------- Merge suggestions */
+
+.merge {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.merge-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.merge-item {
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--accent);
+  border-radius: var(--radius);
+  padding: 12px 14px;
+  background: var(--surface-1);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.merge-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+}
+
+.merge-title {
+  font-size: 15px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.merge-badges {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.merge-message {
+  margin: 0;
+  font-size: 14px;
+  max-width: 80ch;
+}
+
+.merge-evidence {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border-radius: var(--radius);
+  background: var(--surface-2);
+}
+
+.merge-row,
+.merge-axis {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+  align-items: center;
+  gap: 4px 16px;
+}
+
+.merge-row-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.merge-row-name {
+  font-weight: 600;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+.merge-row-meta {
+  font-size: 13px;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.merge-row-chart {
+  min-width: 0;
+}
+
+.merge-axis-dates {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.merge-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+@media (max-width: 560px) {
+  .site-name-cell {
+    min-width: 120px;
+  }
+  .site-rename {
+    min-width: 210px;
+  }
+  .counters-name {
+    min-width: 110px;
+  }
+  .counters-site,
+  .counters-select {
+    min-width: 150px;
+  }
+  .new-site {
+    min-width: 220px;
+  }
+  .merge-row,
+  .merge-axis {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .merge-axis > span:first-child {
+    display: none;
+  }
+}
+
+/*
+ * Phones: each site becomes a stacked block (name, counters, then every setting with its label beside or above it),
+ * so "Divide counts by 2" and "Include in All-sites totals" are on screen instead of in a sideways scroll. The
+ * column headers move into each cell's data-label; the switches keep their full accessible names.
+ */
+@media (max-width: 600px) {
+  .site-settings-table,
+  .site-settings-table tbody,
+  .site-settings-table tr,
+  .site-settings-table th,
+  .site-settings-table td {
+    display: block;
+  }
+
+  .site-settings-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+  }
+
+  .site-settings-table tbody tr {
+    padding: 4px 0 8px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .site-settings-table tbody tr:last-child {
+    border-bottom: 0;
+  }
+
+  .site-settings-table tbody th,
+  .site-settings-table tbody td {
+    border-bottom: 0;
+    padding: 6px 12px;
+  }
+
+  .site-settings-table th:first-child {
+    position: static;
+    box-shadow: none;
+    background: none;
+  }
+
+  .site-settings-table th[scope='row'] {
+    padding-top: 10px;
+    font-size: 15px;
+  }
+
+  .site-settings-table td[data-label]::before {
+    content: attr(data-label);
+    content: attr(data-label) / '';
+    display: block;
+    margin-bottom: 4px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text-secondary);
+  }
+
+  .site-settings-table td.site-toggle-cell {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .site-settings-table td.site-toggle-cell::before {
+    margin-bottom: 0;
+  }
+
+  .site-name-cell,
+  .site-settings-table .chips,
+  .site-overlap,
+  .site-notes-cell,
+  .site-notes-input,
+  .site-rename {
+    min-width: 0;
+  }
+
+  .site-actions-cell {
+    text-align: left;
+  }
+}
+
+/* ---------------------------------------------------------------- Sparkline */
+
+.sparkline {
+  display: block;
+  width: 100%;
+  height: 28px;
+  overflow: visible;
+}
+
+.sparkline-base {
+  stroke: var(--axis);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+
+.sparkline-area {
+  fill: var(--accent-wash);
+  opacity: 0.7;
+}
+
+.sparkline-line {
+  fill: none;
+  stroke: var(--series-1);
+  stroke-width: 1.25;
+  stroke-linejoin: round;
+}
+
+.sparkline-range {
+  fill: var(--series-1);
+  opacity: 0.6;
+}
+
+/* ---------------------------------------------------------------- Combine dialog */
+
+.combine {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.combine p {
+  margin: 0;
+}
+
+.combine-select {
+  width: 100%;
+  max-width: 360px;
+}
+
+.combine-diffs {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.combine-diffs-title {
+  font-weight: 600;
+}
+
+.combine-diff-table thead th {
+  white-space: normal;
+}
