@@ -127,7 +127,7 @@ Other observed facts:
 - A dock trailer follows the logs (`Dock: …`, `Stored counter logs :<n>`, its own banner and `=DOCK TIME`, a menu). It's ignored.
 - The sample holds 4 logs and 3 sites (one site appears twice, once empty).
 - Hourly logs emit explicit zero rows. Only complete hours are emitted: the last row is the hour before the download.
-- Files are ASCII, with CR, CRLF or LF line endings, possibly mixed. Split on `/\r\n|\r|\n/`. Decode as UTF-8, falling back to latin1 if decoding fails.
+- Files are ASCII, with CR, CRLF or LF line endings, possibly mixed. Split on `/\r\n|\r|\n/`. Decode as UTF-8, falling back to latin1 if decoding fails. Remove NUL characters after decoding: some terminal programs insert stray NUL bytes when saving a dock download (seen after the `:` of values in the dock's menu screen). Left in, they would end up in counter names or stop header and data rows from being read. The file itself is kept byte-for-byte, so its sha256 doesn't change.
 
 ### 2.2 Log splitting (state machine)
 - **Open** a log, when none is open, at: `>>>>>>`, `Counter log start`, `System check...`, or any header line (`*Serial Number`, `*Counter name`, `Sets:`, `=START`, `PERIOD`).
@@ -326,7 +326,7 @@ Every analysis is available per season, and A1/A2/A8 also for "all seasons combi
 - Accessibility: labelled controls, keyboard operation, visible focus, a table view for every chart, `prefers-reduced-motion` honoured (no chart animation), and dark mode from the palette tokens.
 
 ### 7.2 Loading rules
-- The drop zone accepts any files and **folders** (`webkitGetAsEntry`), and the picker accepts any file. Type is detected **by content**: zip by magic bytes `PK\x03\x04`, counter text by the parser. Everything else is rejected per file, shown inline in the file list with a reason and a Remove button (no modal).
+- The drop zone accepts any files and **folders** (`webkitGetAsEntry`), and the picker accepts any file. Type is detected **by content**: zip by magic bytes `PK\x03\x04`, counter text by the parser. Before parsing, a file is rejected as not plain text when more than 5% of its first 64 KiB are control characters other than tab, line feed, form feed, carriage return and the old end-of-file marker `0x1A`. NUL counts like any other control character, so a few stray NUL bytes don't reject a file (§2.1), but UTF-16 text and binary files are rejected. Everything else is rejected per file, shown inline in the file list with a reason and a Remove button (no modal).
 - A project zip, or a selection or folder containing `config.json`: find `config.json` at any depth (exactly one; more than one is an error) and resolve `files[].path` relative to it. Ignore `__MACOSX/`, `._*`, `.DS_Store` and `Thumbs.db`. A zip without `config.json` is unpacked and its counter files are loaded.
 - In one selection, process **the project first**, then counter files, whatever the selection order. More than one project in a selection is rejected with a message.
 - Restore with nothing loaded, or when the current config is still all defaults: adopt the project config, and merge any already-loaded files into it (dedupe by sha256), with a notice. Restore when a non-default config is open: show a dialog with "Open this project (replaces current settings and files)" or "Add its data files only".

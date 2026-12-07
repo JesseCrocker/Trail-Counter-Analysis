@@ -53,8 +53,13 @@ export type ContentKind = 'zip' | 'text' | 'binary' | 'empty'
 
 /**
  * Classify bytes by content (SPEC §7.2): 'zip' by magic bytes (PK\x03\x04, or PK\x05\x06 for an empty zip);
- * 'binary' when the first 64 KiB contain a NUL byte or more than 5% control characters (other than tab, line feed,
- * form feed, carriage return and the old end-of-file marker 0x1A); 'empty' for zero bytes; otherwise 'text'.
+ * 'binary' when more than 5% of the first 64 KiB are control characters (other than tab, line feed, form feed,
+ * carriage return and the old end-of-file marker 0x1A); 'empty' for zero bytes; otherwise 'text'.
+ *
+ * NUL counts as a control character like any other, not as proof of binary content: some terminal programs that
+ * save a dock download insert a few stray NUL bytes (seen in the dock's menu screen at the end of the file), and the
+ * parser ignores them (decodeText strips them). Binary files still fail the 5% test: compressed or random data is
+ * about 11% control characters, and UTF-16 text or uncompressed binary formats are far more.
  */
 export function sniffContent(bytes: Uint8Array): ContentKind {
   if (bytes.length === 0) return 'empty'
@@ -70,7 +75,6 @@ export function sniffContent(bytes: Uint8Array): ContentKind {
   let control = 0
   for (let i = 0; i < n; i++) {
     const b = bytes[i]
-    if (b === 0) return 'binary'
     if ((b < 0x20 && b !== 0x09 && b !== 0x0a && b !== 0x0c && b !== 0x0d && b !== 0x1a) || b === 0x7f) control++
   }
   return control > n * 0.05 ? 'binary' : 'text'

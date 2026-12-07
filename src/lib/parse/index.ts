@@ -5,7 +5,7 @@ import { parseCounterText, type ParseResult } from './counterFile'
 import { decodeText } from './decode'
 
 export { parseCounterText, type ParseResult } from './counterFile'
-export { decodeText, sniffKind } from './decode'
+export { decodeText } from './decode'
 
 export interface ParseFileInput {
   name: string

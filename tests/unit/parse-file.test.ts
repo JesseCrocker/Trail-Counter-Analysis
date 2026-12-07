@@ -62,6 +62,30 @@ describe('parseFile', () => {
     expect(f.issues[0].logIndex).toBeUndefined()
   })
 
+  it('ignores stray NUL bytes anywhere in the file: same logs as without them, file id from the original bytes', async () => {
+    // Some terminal programs that save a dock download insert NUL bytes, e.g. right after a ":" in the dock's menu
+    // screen. Put them before every value, at line starts and inside data rows, where they would otherwise end up in
+    // the counter name or stop rows from being read.
+    const clean = await parseFile({ name: 'clean.TXT', bytes: utf8Bytes(text), addedAt })
+    const withNul = text
+      .replace(/:(?=\S)/g, ':\0')
+      .replace(/^/gm, '\0')
+      .replace(/(\d\d-\d\d-\d\d),/g, '$1,\0')
+    expect((withNul.match(/\0/g) ?? []).length).toBeGreaterThan(50)
+    const bytes = utf8Bytes(withNul)
+    const f = await parseFile({ name: 'clean.TXT', bytes, addedAt })
+    expect(f.id).toBe(sha(bytes))
+    expect(f.id).not.toBe(clean.id)
+    expect(f.size).toBe(bytes.length)
+    expect(f.recognised).toBe(true)
+    expect(f.issues).toEqual([])
+    expect(f.logs).toEqual(clean.logs)
+    expect(f.logs.map((l) => [l.rawName, l.bins.length])).toEqual([
+      ['Example Trail', 4],
+      ['Ridge Loop', 2],
+    ])
+  })
+
   it('reads UTF-8 names without a fallback note', async () => {
     const utf = buildCounterFile({ logs: [hourlyLog({ name: 'Côte Brûlée', from: ms(2025, 3, 1), hours: 2 })] })
     const f = await parseFile({ name: 'f.TXT', bytes: utf8Bytes(utf), addedAt })
@@ -90,6 +114,5 @@ describe('parseFile', () => {
   it('re-exports the parser helpers', () => {
     expect(typeof parseIndex.parseCounterText).toBe('function')
     expect(typeof parseIndex.decodeText).toBe('function')
-    expect(typeof parseIndex.sniffKind).toBe('function')
   })
 })

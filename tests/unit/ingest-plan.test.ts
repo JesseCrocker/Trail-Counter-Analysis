@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest'
 import type { ValidateResult } from '../../src/lib/config'
 import { isJunkPath, normalisePath, planIngest, sniffContent, type InputItem } from '../../src/lib/ingest'
 import { buildProjectZip, type ProjectFileInput } from '../../src/lib/project'
+import { buildCounterFile, hourlyLog, ms } from '../fixtures/counterText'
 import { CONFIG_FORMAT, type ProjectConfig, type ProjectFileEntry } from '../../src/lib/types'
 
 const enc = (s: string) => new TextEncoder().encode(s)
@@ -387,6 +388,26 @@ describe('content sniffing', () => {
     expect(plan.rejected[2].reason).toContain('empty')
   })
 
+  it('accepts a counter file with a few stray NUL bytes, loose or inside a zip, keeping its bytes unchanged', async () => {
+    // A terminal program padded the dock's menu screen at the end of the download with NUL bytes.
+    const text = buildCounterFile({ logs: [hourlyLog({ from: ms(2025, 1, 1), hours: 48 })], dockTrailer: true })
+    const trailerAt = text.indexOf('Dock: ')
+    const padded = enc(text.slice(0, trailerAt) + text.slice(trailerAt).replace(/:(?=\S)/g, ':\0').replace(/^/gm, '\0'))
+    expect(padded.includes(0)).toBe(true)
+    const plan = await planIngest(
+      [
+        { path: 'Shuttle download.txt', bytes: padded },
+        { path: 'old.zip', bytes: zipSync({ 'in zip.txt': padded }) },
+      ],
+      accept,
+    )
+    expect(plan.rejected).toEqual([])
+    expect(plan.counterCandidates).toEqual([
+      { name: 'Shuttle download.txt', bytes: padded },
+      { name: 'in zip.txt', bytes: padded },
+    ])
+  })
+
   it('lists rejections in input order, whether found while unzipping or by content', async () => {
     const good = zipSync({ 'a.TXT': TEXT_A })
     const plan = await planIngest(
@@ -427,9 +448,51 @@ describe('content sniffing', () => {
     expect(sniffContent(enc('25-01-27,14:00,00027,00000\r\n'))).toBe('text')
     expect(sniffContent(new Uint8Array([0x43, 0x61, 0x66, 0xe9, 0x0a]))).toBe('text') // latin1 "Café"
     expect(sniffContent(new Uint8Array([...enc('line\r\n'), 0x1a]))).toBe('text') // old end-of-file marker
+    expect(sniffContent(enc('PK is a text file'))).toBe('text')
     expect(sniffContent(new Uint8Array([0x41, 0x00, 0x42]))).toBe('binary')
     expect(sniffContent(new Uint8Array([1, 2, 3, 4, 5, 0x41, 0x42, 0x43]))).toBe('binary')
+    expect(sniffContent(BINARY)).toBe('binary')
+    const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0x0d, 0x49, 0x48, 0x44, 0x52])
+    expect(sniffContent(png)).toBe('binary')
     expect(sniffContent(new Uint8Array(0))).toBe('empty')
+  })
+
+  it('sniffContent classifies synthetic counter files as text for every line ending', () => {
+    for (const eol of ['crlf', 'lf', 'cr', 'mixed'] as const) {
+      const text = buildCounterFile({ logs: [hourlyLog({ from: ms(2025, 1, 1), hours: 24 })], dockTrailer: true, eol })
+      expect(sniffContent(enc(text))).toBe('text')
+    }
+  })
+
+  it('sniffContent treats NUL like any other control character: up to 5% of the first 64 KiB is still text', () => {
+    // Some terminal programs insert a few NUL bytes when saving a dock download (here: after the ":" of each value in
+    // the dock's menu screen at the end of the file, as seen in real downloads).
+    const text = buildCounterFile({ logs: [hourlyLog({ from: ms(2025, 1, 1), hours: 24 })], dockTrailer: true })
+    const trailerAt = text.indexOf('Dock: ')
+    const nul = text.slice(0, trailerAt) + text.slice(trailerAt).replace(/:(?=\S)/g, ':\0').replace(/\r\n/g, '\0\r\n')
+    expect(nul.includes('\0')).toBe(true)
+    expect(sniffContent(enc(nul))).toBe('text')
+
+    const at = (n: number, b: number, every: number) => {
+      const out = new Uint8Array(n).fill(0x41)
+      for (let i = 0; i < n; i += every) out[i] = b
+      return out
+    }
+    expect(sniffContent(at(1000, 0x00, 25))).toBe('text') // 4%
+    expect(sniffContent(at(1000, 0x00, 10))).toBe('binary') // 10%
+    expect(sniffContent(at(1000, 0x1b, 100))).toBe('text') // a few stray escape characters
+    expect(sniffContent(at(1000, 0x01, 10))).toBe('binary')
+    // UTF-16 text is half NUL bytes: not a counter file.
+    const utf16 = new Uint8Array([...'Counter log start\r\n'].flatMap((c) => [c.charCodeAt(0), 0]))
+    expect(sniffContent(utf16)).toBe('binary')
+  })
+
+  it('sniffContent only inspects the first 64 KiB', () => {
+    const b = new Uint8Array(70 * 1024).fill(0x41)
+    b.fill(0, 64 * 1024) // 6 KiB of NUL padding after the sample: not inspected
+    expect(sniffContent(b)).toBe('text')
+    b.fill(0, 60 * 1024) // 4 KiB of it inside the sample: 6.25%
+    expect(sniffContent(b)).toBe('binary')
   })
 
   it('normalisePath and isJunkPath', () => {
