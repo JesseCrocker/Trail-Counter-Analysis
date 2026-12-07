@@ -16,7 +16,10 @@ export interface ChartTheme {
   axis: string
   /** Categorical slots 0..7 (season colour slot = seasonKey mod 8). */
   series: string[]
-  /** Sequential ramp, near-zero first (recedes toward the surface). */
+  /**
+   * Sequential ramp, near-zero first. Near zero recedes toward the surface and the busiest end stands furthest from it,
+   * so "quiet" looks like empty background in both modes: darker means busier in light mode, brighter in dark mode.
+   */
   sequential: string[]
   divergingNeg: string
   divergingMid: string
@@ -54,7 +57,11 @@ export const CHART_THEMES: Record<ResolvedTheme, ChartTheme> = {
     grid: '#303030',
     axis: '#474747',
     series: ['#338ced', '#e76624', '#00a888', '#d28e05', '#e24d8b', '#0aac23', '#9887ef', '#eb6263'],
-    sequential: ['#0e3d7e', '#1757ac', '#2370cd', '#338ced', '#6aabf1', '#9dc8f7', '#cce3fd'],
+    // The light ramp mirrored for the dark surface, matching its contrast with its own surface at both ends (near zero
+    // 1.32:1 here vs 1.31:1 in light, busiest 10.1:1 vs 10.6:1) with even OKLCH lightness steps (0.31 → 0.82). The first
+    // two steps are greyer blues between the surface and the ramp's 600 step: starting at the saturated 700 navy made
+    // even zero look like a strong colour, so the whole grid read as "busy".
+    sequential: ['#203046', '#1f4477', '#1757ac', '#2370cd', '#338ced', '#6aabf1', '#9dc8f7'],
     divergingNeg: '#eb6263',
     divergingMid: '#383838',
     divergingPos: '#338ced',

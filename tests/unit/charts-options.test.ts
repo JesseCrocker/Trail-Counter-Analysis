@@ -646,6 +646,26 @@ describe('A8 heatmap', () => {
     expect(niceMax(3.1)).toBe(5)
   })
 
+  it('fades near zero into the surface and makes the busiest stand out, in both modes', () => {
+    // Relative luminance contrast (WCAG): the dark ramp mirrors the light one against its own surface.
+    const lum = (hex: string) => {
+      const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4))
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b
+    }
+    const contrast = (a: string, b: string) => {
+      const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x)
+      return (hi + 0.05) / (lo + 0.05)
+    }
+    for (const t of [light, dark]) {
+      const vs = t.sequential.map((c) => contrast(c, t.surface))
+      expect(vs.length).toBe(7)
+      expect(vs[0]).toBeGreaterThan(1.2) // still a cell, not a hole
+      expect(vs[0]).toBeLessThan(1.4) // but close to the surface: quiet looks quiet
+      expect(vs[6]).toBeGreaterThan(9.5)
+      for (let i = 1; i < vs.length; i++) expect(vs[i]).toBeGreaterThan(vs[i - 1])
+    }
+  })
+
   it('says "Darker" in light mode and "Brighter" in dark mode', () => {
     expect(buildChart('A8', input(calendar, calendar.scopes[1])).definition).toMatch(/Darker means busier/)
     expect(buildChart('A8', input(calendar, calendar.scopes[1], { theme: dark })).definition).toMatch(/Brighter means busier/)
