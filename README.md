@@ -1,10 +1,14 @@
-# Trail Counter Analysis
+# TrailCount
 
 A browser-based tool for analyzing the text data files downloaded from trail
 counters (see [Independence and trademarks](#independence-and-trademarks) for
 which files it reads). Load one or more files, clean up site names, choose a
 season, and get charts and spreadsheets of visitor use. Nothing is uploaded
 anywhere: every file is processed locally in your browser.
+
+**Use it at <https://trailcount.net>.** The site is hosted on GitHub Pages,
+which may log standard request data (IP address, browser) when the page loads.
+Your files are never sent anywhere.
 
 ## What it does
 
@@ -47,6 +51,35 @@ npm run build      # static build in dist/ — host anywhere (relative paths)
 ```
 
 Documentation: [docs/SPEC.md](docs/SPEC.md) (design and analysis definitions).
+
+### Deployment
+
+Merging a pull request into `main` deploys the site to <https://trailcount.net>.
+The [Deploy to GitHub Pages](.github/workflows/deploy.yml) workflow lints,
+runs the unit tests, builds, and publishes `dist/`. A run that fails a check
+deploys nothing. You can also run it by hand from the Actions tab.
+
+One-time setup, needed before the first deploy:
+
+1. **Repository Settings → Pages**: set *Source* to **GitHub Actions** and
+   *Custom domain* to `trailcount.net`. The custom domain is kept in this
+   setting, not in a `CNAME` file.
+2. **Verify the domain** before pointing DNS at GitHub, so no other repository
+   can claim it: in your GitHub account's **Settings → Pages**, add
+   `trailcount.net` and create the TXT record it shows
+   (`_github-pages-challenge-<user>`) at the registrar.
+3. **DNS for `trailcount.net`** at the registrar. First delete the registrar's
+   default parking records (`@`, `www` and the `*` wildcard), then add:
+   - `A` records for the apex: `185.199.108.153`, `185.199.109.153`,
+     `185.199.110.153`, `185.199.111.153`
+   - `AAAA` records for the apex: `2606:50c0:8000::153`, `2606:50c0:8001::153`,
+     `2606:50c0:8002::153`, `2606:50c0:8003::153`
+   - `CNAME` record `www` → `jessecrocker.github.io` (GitHub then redirects
+     `www.trailcount.net` to `trailcount.net`)
+4. **Enforce HTTPS** (repository Settings → Pages) as soon as GitHub has
+   issued the certificate, which can take up to an hour after DNS resolves.
+   This is required: the app hashes files with Web Crypto, which browsers only
+   allow over HTTPS, so on `http://` it cannot load any file.
 
 ## Independence and trademarks
 

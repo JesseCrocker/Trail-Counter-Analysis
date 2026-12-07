@@ -1,5 +1,5 @@
 export const APP_VERSION = '0.1.0'
-export const APP_NAME = 'Trail Counter Analysis'
+export const APP_NAME = 'TrailCount'
 /** The single descriptive sentence allowed to name the manufacturer (SPEC §1.1). */
 export const COMPAT_SENTENCE = 'Reads the text files exported from TRAFx trail counters.'
 export const DISCLAIMER =

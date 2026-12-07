@@ -5,8 +5,8 @@
  *
  * The image carries an export-only header (project · scope · analysis title · season(s) and window), the legend for
  * two or more series, and an export-only footnote (All sites = A + B + C · counts divided by 2 · exclusion ranges that
- * removed data inside the season(s) shown · data range and coverage · chart notes · "Generated YYYY-MM-DD with Trail
- * Counter Analysis").
+ * removed data inside the season(s) shown · data range and coverage · chart notes · "Generated YYYY-MM-DD with
+ * TrailCount").
  */
 import { exclusionRangeMs, siteOf, siteSettings } from '../lib/config'
 import { formatPct } from '../lib/format'

@@ -258,7 +258,7 @@ export function buildXlsx(sheets: SheetSpec[], meta: { title?: string; creator?:
     '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n' +
       '<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:dcmitype="http://purl.org/dc/dcmitype/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">' +
       `<dc:title>${esc(meta.title ?? 'Trail counter report')}</dc:title>` +
-      `<dc:creator>${esc(meta.creator ?? 'Trail Counter Analysis')}</dc:creator>` +
+      `<dc:creator>${esc(meta.creator ?? 'TrailCount')}</dc:creator>` +
       `<dcterms:created xsi:type="dcterms:W3CDTF">${created}</dcterms:created>` +
       '</cp:coreProperties>',
   )
@@ -266,7 +266,7 @@ export function buildXlsx(sheets: SheetSpec[], meta: { title?: string; creator?:
     'docProps/app.xml',
     '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n' +
       '<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties" xmlns:vt="http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes">' +
-      '<Application>Trail Counter Analysis</Application></Properties>',
+      '<Application>TrailCount</Application></Properties>',
   )
   put(
     'xl/workbook.xml',

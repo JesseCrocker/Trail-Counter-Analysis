@@ -5,7 +5,9 @@ import { defineConfig, type Plugin } from 'vite'
 /**
  * Content-Security-Policy for the production build only (SPEC §1.2). Dev mode needs
  * websocket/eval for HMR, so the policy is injected at build time. `connect-src 'none'`
- * guarantees the app cannot send data anywhere.
+ * guarantees the page cannot send data anywhere. It does not reach the module worker
+ * (src/engine/client.ts): a worker loaded from a URL takes its CSP from its own response
+ * headers, and GitHub Pages sends none. There the code and the E2E request check are the guard.
  */
 const CSP = [
   "default-src 'self'",
@@ -33,7 +35,8 @@ function cspPlugin(): Plugin {
   }
 }
 
-// Relative base so the static build works from any sub-path (e.g. GitHub Pages).
+// Relative base so the static build works from any sub-path. Production is served from the root of
+// https://trailcount.net (GitHub Pages, see .github/workflows/deploy.yml); './' works there too.
 export default defineConfig({
   base: './',
   plugins: [react(), cspPlugin()],

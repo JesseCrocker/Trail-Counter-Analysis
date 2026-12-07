@@ -31,8 +31,11 @@ function readHourlyLogs(text: string): Bin[][] {
   return logs.filter((l) => l.length > 0)
 }
 
-describe.skipIf(!existsSync(path))('analyze on the real local sample (aggregates only)', () => {
-  const logs = readHourlyLogs(readFileSync(path).toString('latin1'))
+// Vitest still runs the body of a skipped describe to collect its tests, so the read is guarded too.
+const present = existsSync(path)
+
+describe.skipIf(!present)('analyze on the real local sample (aggregates only)', () => {
+  const logs = present ? readHourlyLogs(readFileSync(path).toString('latin1')) : []
   const sites: SiteSeries[] = logs.map((bins, i) => ({
     site: `Site ${i + 1}`,
     rawNames: [`Site ${i + 1}`],

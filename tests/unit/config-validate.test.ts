@@ -100,7 +100,7 @@ describe('validateConfig: top-level rejection', () => {
   it.each([{ formatVersion: 1 }, { format: 'something-else', formatVersion: 1 }, { format: 'TRAIL-COUNTER-ANALYSIS-PROJECT', formatVersion: 1 }])(
     'rejects a missing or wrong format %j',
     (input) => {
-      expect(bad(validateConfig(input))[0]).toMatch(/not a Trail Counter Analysis project/)
+      expect(bad(validateConfig(input))[0]).toMatch(/not a TrailCount project/)
     },
   )
 

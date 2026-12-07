@@ -35,3 +35,6 @@ npm run test:tz     # unit tests under two non-UTC timezones
 npm run test:e2e    # Playwright
 npm run typecheck && npm run lint
 ```
+
+Merging into `main` deploys the site to https://trailcount.net (see the
+Deployment section of the README). Run the checks above before you merge.
