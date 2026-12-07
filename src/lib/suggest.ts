@@ -5,6 +5,7 @@
  *
  * All functions are pure and synchronous. Timestamps are naive wall-clock ms (SPEC §3); only UTC accessors are used.
  */
+import { isSiteRemoved } from './config'
 import { compareNames, isFactoryDerivedName, looseKey, normalizeName } from './names'
 import { dayStart, formatDateHuman, formatIsoMinute, hourOfDay, parseIsoLocal, parts } from './time'
 import {
@@ -252,7 +253,10 @@ export function mergeSuggestionId(x: string, y: string): string {
 export function suggestMerges(data: ProcessedData, config: ProjectConfig): MergeSuggestion[] {
   const dismissed = new Set(config.dismissedSuggestions ?? [])
   const byName = new Map<string, RawNameInfo>()
-  for (const info of data.rawNames) if (info.binCount > 0 && !byName.has(info.rawName)) byName.set(info.rawName, info)
+  // A removed site's counters are left out: the user chose to drop that data, not to tidy its name (SPEC §6.4).
+  for (const info of data.rawNames) {
+    if (info.binCount > 0 && !byName.has(info.rawName) && !isSiteRemoved(config, info.site)) byName.set(info.rawName, info)
+  }
   const infos = [...byName.values()].sort((x, y) => (x.rawName < y.rawName ? -1 : x.rawName > y.rawName ? 1 : 0))
 
   const siteBins = new Map<string, number>()

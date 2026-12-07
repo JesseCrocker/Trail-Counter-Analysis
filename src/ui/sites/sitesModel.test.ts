@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { SiteSummary } from '../../engine/protocol'
-import { addExclusion, assignCounter, combineSites, defaultConfig, setSiteSettings } from '../../lib/config'
+import { addExclusion, assignCounter, combineSites, defaultConfig, setSiteRemoved, setSiteSettings } from '../../lib/config'
 import { mergeSuggestionId } from '../../lib/suggest'
 import { DEFAULT_SITE_SETTINGS, type MergeSuggestion, type ProjectConfig, type RawNameInfo, type SiteTimeline } from '../../lib/types'
 import {
@@ -10,9 +10,12 @@ import {
   combineMessage,
   deriveCounterRows,
   deriveMergeViews,
+  deriveRemovedSiteRows,
   deriveSiteRows,
   maxDaily,
   relatedExclusions,
+  removeMessage,
+  restoreMessage,
   separateMessage,
   settingsDifferences,
   siteScopedExclusions,
@@ -263,5 +266,58 @@ describe('amountText', () => {
     expect(amountText(1234, [1])).toBe('1,234 hours')
     expect(amountText(1, [24])).toBe('1 day')
     expect(amountText(3, [1, 24])).toBe('3 readings')
+  })
+})
+
+describe('removed sites', () => {
+  const rawNames = [
+    raw('A', 'A'),
+    raw('B', 'B', { binHours: [24], binCount: 30 }),
+    raw('B2', 'B', { binHours: [1], binCount: 5, first: D(2023, 1, 1) }),
+    raw('Gone', 'Gone', { binCount: 0, first: null, last: null }),
+  ]
+  const sites = [siteSummary('A', ['A']), siteSummary('B', ['B', 'B2'])]
+  const config = setSiteRemoved(setSiteRemoved(assignCounter(defaultConfig(), 'B2', 'B'), 'B', true), 'Gone', true)
+
+  it('moves removed sites out of the Sites table into their own list (only those with data)', () => {
+    expect(deriveSiteRows({ rawNames, sites }, config).map((r) => r.site)).toEqual(['A'])
+    const removed = deriveRemovedSiteRows({ rawNames, sites }, config)
+    expect(removed.map((r) => [r.site, r.rawNames, r.binCount, r.binHours, r.first])).toEqual([['B', ['B', 'B2'], 35, [1, 24], D(2023, 1, 1)]])
+    expect(removed[0].settings.removed).toBe(true)
+    expect(deriveRemovedSiteRows({ rawNames, sites }, defaultConfig())).toEqual([])
+  })
+
+  it('marks counters whose site is removed', () => {
+    const rows = deriveCounterRows({ rawNames }, config, [])
+    expect(rows.map((r) => [r.info.rawName, r.site, r.removed])).toEqual([
+      ['A', 'A', false],
+      ['B', 'B', true],
+      ['B2', 'B', true],
+      ['Gone', 'Gone', true],
+    ])
+  })
+
+  it('counts removed sites in the summary line', () => {
+    const rows = deriveSiteRows({ rawNames, sites }, config)
+    expect(sitesSummary(rows, 0, 1)).toBe('1 site · 1 removed')
+    expect(sitesSummary(rows, 2)).toBe('1 site · 2 suggestions to review')
+  })
+
+  it('hides merge suggestions that involve a removed site, at once', () => {
+    const snap = {
+      rawNames: [raw('Ridge Trail', 'Ridge Trail'), raw('Ridge Trial', 'Ridge Trial')],
+      analysis: { timelines: [] },
+      mergeSuggestions: [
+        { id: mergeSuggestionId('Ridge Trail', 'Ridge Trial'), a: 'Ridge Trail', b: 'Ridge Trial', reason: 'similar-spelling', message: 'm', into: 'Ridge Trail' } as MergeSuggestion,
+      ],
+    }
+    expect(deriveMergeViews(snap, defaultConfig(), [])).toHaveLength(1)
+    expect(deriveMergeViews(snap, setSiteRemoved(defaultConfig(), 'Ridge Trial', true), [])).toEqual([])
+    expect(deriveMergeViews(snap, setSiteRemoved(defaultConfig(), 'Ridge Trail', true), [])).toEqual([])
+  })
+
+  it('says what removing and restoring do', () => {
+    expect(removeMessage('Ridge')).toBe('Removed “Ridge” from the results. Its counter files are unchanged, and you can restore it under “Removed sites”.')
+    expect(restoreMessage('Ridge')).toBe('Restored “Ridge”. Its data is back in the results, with the settings it had before.')
   })
 })

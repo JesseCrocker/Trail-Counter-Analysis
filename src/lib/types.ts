@@ -167,6 +167,11 @@ export interface SiteSettings {
   /** How overlapping distinct devices in one site combine (SPEC §5 step 6). */
   deviceOverlap: DeviceOverlapPolicy
   notes?: string
+  /**
+   * Leave this site out of every result (SPEC §5 step 4a). Its counter files are kept unchanged in the project and
+   * its counters stay listed, so the site can be restored. Absent = false.
+   */
+  removed?: boolean
 }
 
 export type ExclusionTarget =
@@ -289,6 +294,7 @@ export type QualityKind =
   | 'gap'
   | 'empty-log'
   | 'rejected-file'
+  | 'removed-site'
   | 'other'
 
 export interface QualityIssue {

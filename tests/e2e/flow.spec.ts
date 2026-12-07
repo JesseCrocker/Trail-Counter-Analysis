@@ -1,5 +1,5 @@
 /**
- * End-to-end flow (SPEC §9): synthetic example data → combine → exclude → season → read report tables → download
+ * End-to-end flow (SPEC §9): synthetic example data → combine → remove/restore a site → exclude → season → read report tables → download
  * the spreadsheet and the project zip → reload → restore the zip → same numbers → add a demo file again (duplicate).
  *
  * Privacy (SPEC §1.2): every request is recorded; the test fails on any cross-origin request, or on any request at
@@ -169,6 +169,38 @@ test('synthetic data → combine → exclude → season → exports → restore 
   await expect(sites.getByLabel('Site for Ridge Trial')).toHaveValue('Ridge Trail')
   await settle(page)
   await expect(page.locator('#report').getByRole('tab')).toHaveText(SCOPES)
+
+  /* ---- Sites: remove "Valley Path" (Undo), remove it again and restore it from the list ---- */
+  await showScope(page, 'All sites')
+  const allTotalsWithValley = seasonTotals(await readTable(page, 'A6'))
+  const removedList = sites.locator('.removed-sites')
+  await sites.getByRole('button', { name: 'Remove “Valley Path” from the results' }).click()
+  const removedStatus = sites.locator('.sites-status')
+  await expect(removedStatus).toContainText('Removed “Valley Path” from the results.')
+  await expect(removedStatus).toBeFocused()
+  await expect(sites.locator('.removed-site')).toHaveText([/^Valley Path.*Restore$/])
+  await expect(sites.getByLabel('Site for Valley Path')).toHaveValue('Valley Path')
+  await expect(sites.getByLabel('Site for Valley Path').locator('option:checked')).toHaveText('Valley Path (removed)')
+  await settle(page)
+  await expect(page.locator('#report').getByRole('tab')).toHaveText(SCOPES.filter((s) => s !== 'Valley Path'))
+  await showScope(page, 'All sites')
+  await expect(page.locator('#report')).toContainText('Removed from every result (by your choice in Sites): Valley Path.')
+  const withoutValley = seasonTotals(await readTable(page, 'A6'))
+  for (const year of Object.keys(allTotalsWithValley)) expect(withoutValley[year]).toBeLessThan(allTotalsWithValley[year])
+
+  await removedStatus.getByRole('button', { name: 'Undo' }).click()
+  await expect(removedStatus).toContainText('Restored “Valley Path”.')
+  await expect(removedList).toHaveCount(0)
+  await settle(page)
+  await expect(page.locator('#report').getByRole('tab')).toHaveText(SCOPES)
+
+  await sites.getByRole('button', { name: 'Remove “Valley Path” from the results' }).click()
+  await sites.getByRole('button', { name: 'Restore “Valley Path” to the results' }).click()
+  await expect(removedStatus).toContainText('Restored “Valley Path”.')
+  await settle(page)
+  await expect(page.locator('#report').getByRole('tab')).toHaveText(SCOPES)
+  await showScope(page, 'All sites')
+  expect(seasonTotals(await readTable(page, 'A6'))).toEqual(allTotalsWithValley)
 
   /* ---- Exclusions: exclude the suggested day; Nordic Loop's year total drops by exactly the users removed ---- */
   await showScope(page, 'Nordic Loop')

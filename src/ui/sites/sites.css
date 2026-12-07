@@ -265,6 +265,13 @@
   white-space: nowrap;
 }
 
+.site-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
 /* ---------------------------------------------------------------- Merge suggestions */
 
 .merge {
@@ -482,6 +489,10 @@
   .site-actions-cell {
     text-align: left;
   }
+
+  .site-actions {
+    justify-content: flex-start;
+  }
 }
 
 /* ---------------------------------------------------------------- Sparkline */
@@ -545,4 +556,50 @@
 
 .combine-diff-table thead th {
   white-space: normal;
+}
+
+/* ---------------------------------------------------------------- Removed sites */
+
+.removed-sites {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.removed-site {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 12px;
+}
+
+.removed-site + .removed-site {
+  border-top: 1px solid var(--border);
+}
+
+.removed-site-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.removed-site-name {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.removed-site-meta {
+  font-size: 13px;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.counters-table tr.is-removed .counters-name-text {
+  color: var(--text-secondary);
 }

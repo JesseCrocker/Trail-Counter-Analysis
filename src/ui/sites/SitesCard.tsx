@@ -1,17 +1,28 @@
 /**
- * Step 2 — Sites (SPEC §7.3): merge suggestions, the counters in the loaded files (each assigned to a site), and the
- * sites with their settings. All edits go through the immutable operations in src/lib/config.ts via
- * actions.updateConfig. Rows follow the current config at once; data facts come from the latest snapshot.
+ * Step 2 — Sites (SPEC §7.3): merge suggestions, the counters in the loaded files (each assigned to a site), the
+ * sites with their settings, and the sites removed from the results. All edits go through the immutable operations
+ * in src/lib/config.ts via actions.updateConfig. Rows follow the current config at once; data facts come from the
+ * latest snapshot.
  */
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { assignCounter, dismissSuggestion, renameSite, separateCounter, setSiteSettings, siteOf } from '../../lib/config'
+import {
+  assignCounter,
+  dismissSuggestion,
+  renameSite,
+  resetSiteSettings,
+  separateCounter,
+  setSiteRemoved,
+  setSiteSettings,
+  siteOf,
+} from '../../lib/config'
 import { normalizeName } from '../../lib/names'
 import type { ProjectConfig, SiteSettings } from '../../lib/types'
 import { useApp } from '../../state/store'
-import { Banner, Card, EmptyState } from '../primitives'
+import { Banner, Button, Card, EmptyState } from '../primitives'
 import { CombineDialog, type CombineRequest } from './CombineDialog'
 import { CounterTable } from './CounterTable'
 import { MergeSuggestions } from './MergeSuggestions'
+import { RemovedSites } from './RemovedSites'
 import { SiteTable, type SiteTableHandlers } from './SiteTable'
 import {
   applyCombine,
@@ -19,16 +30,25 @@ import {
   combineMessage,
   deriveCounterRows,
   deriveMergeViews,
+  deriveRemovedSiteRows,
   deriveSiteRows,
   q,
   rawNamesBySite,
   relatedExclusions,
+  removeMessage,
+  restoreMessage,
   separateMessage,
   settingsDifferences,
   sitesSummary,
   type CounterRow,
   type MergeView,
 } from './sitesModel'
+
+/** A result line, optionally with one follow-up action (e.g. Undo after Remove). */
+interface Status {
+  text: string
+  action?: { label: string; run: () => void }
+}
 import './sites.css'
 
 export function SitesCard() {
@@ -51,7 +71,7 @@ export function SitesCard() {
     if (newKey) setOpen(true)
   }
 
-  const [status, setStatus] = useState<string | null>(null)
+  const [status, setStatus] = useState<Status | null>(null)
   const [combineReq, setCombineReq] = useState<CombineRequest | null>(null)
   const statusRef = useRef<HTMLDivElement>(null)
   const focusStatus = useRef(false)
@@ -61,6 +81,7 @@ export function SitesCard() {
   }, [status])
 
   const siteRows = useMemo(() => (snap ? deriveSiteRows(snap, config) : []), [snap, config])
+  const removedRows = useMemo(() => (snap ? deriveRemovedSiteRows(snap, config) : []), [snap, config])
   const counterRows = useMemo(() => (snap ? deriveCounterRows(snap, config, newNames) : []), [snap, config, newNames])
   const mergeViews = useMemo(() => (snap ? deriveMergeViews(snap, config, newNames) : []), [snap, config, newNames])
   const groups = useMemo(() => (snap ? rawNamesBySite(snap.rawNames, config) : new Map<string, string[]>()), [snap, config])
@@ -68,11 +89,11 @@ export function SitesCard() {
 
   if (!snap) return null
 
-  /** Show a result line; `moveFocus` when the control that was used has disappeared (combine/separate). */
-  const report = (text: string, moveFocus = false) => {
+  /** Show a result line; `moveFocus` when the control that was used has disappeared (combine/separate/remove). */
+  const report = (text: string, moveFocus = false, action?: Status['action']) => {
     focusStatus.current = moveFocus
-    setStatus(text)
-    if (moveFocus && text === status) statusRef.current?.focus()
+    setStatus({ text, action })
+    if (moveFocus && text === status?.text) statusRef.current?.focus()
   }
   const notifyError = (title: string, body: string) => actions.notify({ kind: 'generic', level: 'error', title, body, dismissible: true })
 
@@ -100,10 +121,28 @@ export function SitesCard() {
     doCombine(from, into)
   }
 
+  /* ---- Remove / restore ---- */
+  const removedNames = removedRows.map((r) => r.site)
+  /** Error for a site name that belongs to a removed site, or null. */
+  const removedNameError = (name: string): string | null =>
+    removedNames.includes(name)
+      ? `There is a removed site called ${q(name)}. Restore it under “Removed sites” first, or choose a different name.`
+      : null
+  const setRemoved = (site: string, removed: boolean): boolean => {
+    const err = applyConfigOp(actions, (c) => setSiteRemoved(c, site, removed))
+    if (err) notifyError(removed ? "That site couldn't be removed" : "That site couldn't be restored", err)
+    return err === null
+  }
+  const restore = (site: string) => {
+    if (setRemoved(site, false)) report(restoreMessage(site), true)
+  }
+
   /* ---- Sites table ---- */
   const handlers: SiteTableHandlers = {
     onRename: (row, to) => {
-      const existing = siteRows.filter((r) => r.site !== row.site).map((r) => r.site)
+      const clash = removedNameError(normalizeName(to))
+      if (clash) return clash
+      const existing = [...siteRows.filter((r) => r.site !== row.site).map((r) => r.site), ...removedNames]
       const err = applyConfigOp(actions, (c) => renameSite(c, row.site, to, existing, row.rawNames))
       if (err === null) report(`Renamed ${q(row.site)} to ${q(normalizeName(to))}.`)
       return err
@@ -125,12 +164,22 @@ export function SitesCard() {
       report(separateMessage(raw, row.site, remaining, exclusions), true)
     },
     onCombine: (row, into) => requestCombine(row.site, into, into !== null),
+    onRemove: (row) => {
+      if (setRemoved(row.site, true)) report(removeMessage(row.site), true, { label: 'Undo', run: () => restore(row.site) })
+    },
   }
 
   /* ---- Counters table ---- */
   const onAssign = (row: CounterRow, target: string): string | null => {
     if (target === row.site) return null
     const raw = row.info.rawName
+    if (row.removed && row.alone) {
+      // Leaving a removed site that has no other counter: combine it away (its settings don't matter any more).
+      const { error, converted } = applyCombine(actions, row.site, target, groups.get(row.site) ?? [raw])
+      if (error) notifyError("That counter couldn't be moved", error)
+      else report(combineMessage(row.site, target, groups.get(row.site) ?? [raw], converted))
+      return error
+    }
     if (row.alone) {
       // The counter is its whole site: moving it is combining that site into the target (exclusions are kept).
       requestCombine(row.site, target)
@@ -150,7 +199,12 @@ export function SitesCard() {
     if (siteRows.some((r) => r.site === n)) {
       return `There is already a site called ${q(n)}. To add this counter to it, choose ${q(n)} in the list.`
     }
-    const err = applyConfigOp(actions, (c) => (n === normalizeName(raw) ? separateCounter(c, raw) : assignCounter(c, raw, n)))
+    const clash = removedNameError(n)
+    if (clash) return clash
+    // A new site starts with default settings, even if an old settings entry for that name is left over.
+    const err = applyConfigOp(actions, (c) =>
+      n === normalizeName(raw) ? separateCounter(c, raw) : resetSiteSettings(assignCounter(c, raw, n), n),
+    )
     if (err === null) {
       report(
         n === normalizeName(raw)
@@ -191,7 +245,7 @@ export function SitesCard() {
       collapsible
       open={open}
       onOpenChange={setOpen}
-      summary={hasCounters ? sitesSummary(siteRows, mergeViews.length) : 'No counters found'}
+      summary={hasCounters ? sitesSummary(siteRows, mergeViews.length, removedRows.length) : 'No counters found'}
     >
       {!hasCounters ? (
         <EmptyState icon="table" title="No counters found">
@@ -206,7 +260,18 @@ export function SitesCard() {
 
           {status && (
             <div ref={statusRef} tabIndex={-1} className="sites-status">
-              <Banner level="success" title={status} onDismiss={() => setStatus(null)} />
+              <Banner
+                level="success"
+                title={status.text}
+                actions={
+                  status.action && (
+                    <Button size="sm" onClick={status.action.run}>
+                      {status.action.label}
+                    </Button>
+                  )
+                }
+                onDismiss={() => setStatus(null)}
+              />
             </div>
           )}
 
@@ -228,10 +293,14 @@ export function SitesCard() {
             </h3>
             {siteRows.length > 0 ? (
               <SiteTable rows={siteRows} handlers={handlers} />
+            ) : removedRows.length > 0 ? (
+              <p className="muted">Every site is removed, so there is nothing to report on. Restore a site below to see results.</p>
             ) : (
               <p className="muted">None of these counters recorded any data yet, so there are no sites to report on.</p>
             )}
           </section>
+
+          <RemovedSites rows={removedRows} onRestore={(row) => restore(row.site)} />
 
           <CombineDialog
             request={combineReq}

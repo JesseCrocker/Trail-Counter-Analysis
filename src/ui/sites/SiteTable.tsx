@@ -1,7 +1,7 @@
 /**
  * "Sites" table (SPEC §7.3): the site name is editable here and only here; combined counters (with Separate);
  * Divide counts by 2; Include in All-sites totals; the overlap policy (only where two counters overlapped); notes;
- * Combine into….
+ * Combine into…; Remove (leaves the site out of every result; restored from the "Removed sites" list).
  */
 import { useEffect, useId, useRef, useState } from 'react'
 import { formatTotal } from '../../lib/format'
@@ -28,6 +28,8 @@ export interface SiteTableHandlers {
   onSeparate: (row: SiteRow, rawName: string) => void
   /** Open the combine flow (target null = let the user choose). */
   onCombine: (row: SiteRow, into: string | null) => void
+  /** Leave the site out of every result. */
+  onRemove: (row: SiteRow) => void
 }
 
 function showsOverlap(row: SiteRow): boolean {
@@ -165,11 +167,23 @@ function SiteTableRow({
         <NotesInput row={row} onCommit={(notes) => handlers.onSettings(row, { notes })} />
       </td>
       <td className="site-actions-cell">
-        {rows.length > 1 && (
-          <Button size="sm" icon="combine" onClick={() => handlers.onCombine(row, null)} aria-label={`Combine ${q(row.site)} into another site`}>
-            Combine into…
+        <div className="site-actions">
+          {rows.length > 1 && (
+            <Button size="sm" icon="combine" onClick={() => handlers.onCombine(row, null)} aria-label={`Combine ${q(row.site)} into another site`}>
+              Combine into…
+            </Button>
+          )}
+          <Button
+            size="sm"
+            variant="ghost"
+            icon="trash"
+            onClick={() => handlers.onRemove(row)}
+            aria-label={`Remove ${q(row.site)} from the results`}
+            title="Leave this site out of every chart, table and download. You can restore it."
+          >
+            Remove
           </Button>
-        )}
+        </div>
       </td>
     </tr>
   )

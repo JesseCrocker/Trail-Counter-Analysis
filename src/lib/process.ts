@@ -26,8 +26,12 @@
  *   counter at the site recorded anything.
  * - Parser issues are passed through as kind 'parse' (with site/counter attached), except 'quarantined',
  *   'empty-log' and 'missing-serial', which this module re-reports as 'quarantined', 'empty-log' and 'no-serial'.
+ * - Removed sites (SPEC §5 step 4a) are dropped AFTER device dedupe, when bins are mapped to sites, so removing a site
+ *   takes away exactly the bins that site showed and no other site changes. Their counters stay in `rawNames` (with
+ *   their bin counts) so the UI can list them for restoring. Every other issue about a removed site is dropped and
+ *   replaced by one 'removed-site' note saying how much data is left out.
  */
-import { exclusionRangeMs, siteOf, siteSettings } from './config'
+import { exclusionRangeMs, isSiteRemoved, siteOf, siteSettings } from './config'
 import { compareNames, normalizeName } from './names'
 import { formatDateHuman, parts } from './time'
 import {
@@ -205,6 +209,15 @@ export function processData(files: ParsedFile[], config: ProjectConfig): Process
       siteCache.set(raw, s)
     }
     return s
+  }
+  const removedCache = new Map<string, boolean>()
+  const isRemoved = (st: string): boolean => {
+    let r = removedCache.get(st)
+    if (r === undefined) {
+      r = isSiteRemoved(config, st)
+      removedCache.set(st, r)
+    }
+    return r
   }
 
   /* ---- Step 1: unique recognised files, logs in canonical order ---- */
@@ -511,6 +524,7 @@ export function processData(files: ParsedFile[], config: ProjectConfig): Process
   }
 
   const sitesAcc = new Map<string, SiteAcc>()
+  const removedAcc = new Map<string, { hours: number; first: Ms; last: Ms }>()
   for (const [deviceKey, survivors] of survivorsByDevice) {
     for (const s of survivors) {
       const raw = s.nameLog.rawName
@@ -520,6 +534,19 @@ export function processData(files: ParsedFile[], config: ProjectConfig): Process
       info.rawTotal += s.value
       if (info.first === null || s.start < info.first) info.first = s.start
       if (info.last === null || s.start > info.last) info.last = s.start
+
+      // Step 4a: a removed site keeps its counters listed but contributes nothing.
+      if (isRemoved(st)) {
+        const end = s.start + s.hours * HOUR_MS
+        const r = removedAcc.get(st)
+        if (!r) removedAcc.set(st, { hours: s.hours, first: s.start, last: end })
+        else {
+          r.hours += s.hours
+          if (s.start < r.first) r.first = s.start
+          if (end > r.last) r.last = end
+        }
+        continue
+      }
 
       let sa = sitesAcc.get(st)
       if (!sa) sitesAcc.set(st, (sa = { site: st, devices: new Map() }))
@@ -680,8 +707,29 @@ export function processData(files: ParsedFile[], config: ProjectConfig): Process
     }))
     .sort((a, b) => compareNames(a.rawName, b.rawName))
 
-  return { sites, rawNames, fileStats, issues }
+  // Issues about a removed site are noise once the user chose to leave it out: one note per removed site replaces them.
+  const kept = issues.filter((i) => i.site === undefined || !isRemoved(i.site))
+  for (const name of [...removedAcc.keys()].sort(compareNames)) {
+    const r = removedAcc.get(name) as { hours: number; first: Ms; last: Ms }
+    kept.push(
+      strip({
+        kind: 'removed-site',
+        level: 'info',
+        message:
+          `Site "${name}" is removed (your choice in Sites), so its ${plural(r.hours, 'hour', 'hours')} of data ` +
+          `(${fmtSpan(r.first, r.last)}) ${r.hours === 1 ? 'is' : 'are'} left out of every result. The counter files are ` +
+          `unchanged: restore the site in Sites to use this data again.`,
+        site: name,
+        from: r.first,
+        to: r.last,
+        count: r.hours,
+      }),
+    )
+  }
+
+  return { sites, rawNames, fileStats, issues: kept }
 }
+
 
 /* ------------------------------------------------------------------ */
 /* Device dedupe                                                       */

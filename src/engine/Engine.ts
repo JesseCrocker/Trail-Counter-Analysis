@@ -4,7 +4,7 @@
  * directly. Every public method runs in a serial queue, so calls never interleave (addFiles awaits hashing).
  *
  * Memoisation layers (each re-runs only when its key changes):
- * - processData: canonical file id list + siteAliases + site settings (halve / includeInAll / deviceOverlap) +
+ * - processData: canonical file id list + siteAliases + site settings (halve / includeInAll / deviceOverlap / removed) +
  *   exclusion ranges and targets. Site notes and exclusion reasons/sources are left out of the key, so editing them
  *   doesn't recompute (SPEC §9). The one place processData uses a reason (the message for an exclusion with invalid
  *   dates) keeps the reason in the key.
@@ -171,8 +171,9 @@ function processKey(fileIds: string[], config: ProjectConfig): string {
   const sites: string[] = []
   for (const k of Object.keys(config.sites ?? {})) {
     const s = siteSettings(config, k)
-    if (s.halve === d.halve && s.includeInAll === d.includeInAll && s.deviceOverlap === d.deviceOverlap) continue
-    sites.push(JSON.stringify([normalizeName(k), s.halve, s.includeInAll, s.deviceOverlap]))
+    const removed = s.removed === true
+    if (s.halve === d.halve && s.includeInAll === d.includeInAll && s.deviceOverlap === d.deviceOverlap && !removed) continue
+    sites.push(JSON.stringify([normalizeName(k), s.halve, s.includeInAll, s.deviceOverlap, removed]))
   }
   sites.sort()
   const exclusions = (config.exclusions ?? []).map((ex) => {

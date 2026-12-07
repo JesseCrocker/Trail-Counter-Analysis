@@ -101,7 +101,7 @@ function CounterTableRow({
     wasCreating.current = creating
   }, [creating])
   return (
-    <tr>
+    <tr className={row.removed ? 'is-removed' : undefined}>
       <th scope="row" className="counters-name">
         <span className="counters-name-text">{info.rawName}</span>
         {row.isNew && (
@@ -135,7 +135,7 @@ function CounterTableRow({
           >
             {options.map((s) => (
               <option key={s} value={s}>
-                {s}
+                {s === row.site && row.removed ? `${s} (removed)` : s}
               </option>
             ))}
             <option value={NEW_SITE}>New site…</option>

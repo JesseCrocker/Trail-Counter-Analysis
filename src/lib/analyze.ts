@@ -25,6 +25,7 @@
  *   same thing as for a single site and does not grow with the number of sites.
  * - All sites, daily rows: `hoursCovered` is covered site-hours (sum over active sites).
  */
+import { removedSitesOf } from './config'
 import { formatTotal } from './format'
 import { compareNames } from './names'
 import { dayPositions, monthOrder as seasonMonthOrder, periodNoun, seasonInfo, seasonKeyOf, seasonPositionKey, weekOf, type WeekRef } from './season'
@@ -829,6 +830,8 @@ interface ScopeInput {
   grids: Grid[]
   /** All grids (for notes about excluded sites). */
   allGrids: Grid[]
+  /** Sites the user removed from the results (with data in the loaded files), for the All-sites notes. */
+  removedSites: string[]
 }
 
 function analyzeScope(input: ScopeInput, ctx: Ctx, seasonNoun: string): ScopeAnalysis {
@@ -1060,6 +1063,9 @@ function analyzeScope(input: ScopeInput, ctx: Ctx, seasonNoun: string): ScopeAna
       notes.push(`None of the included sites has data inside the ${noun}, so there is nothing to add up.`)
     }
     if (notIncluded.length > 0) notes.push(`Not included in All sites (by your choice in Sites): ${listNames(notIncluded)}.`)
+    if (input.removedSites.length > 0) {
+      notes.push(`Removed from every result (by your choice in Sites): ${listNames(input.removedSites)}.`)
+    }
     const halved = grids.filter((g) => g.series.settings.halve).map((g) => g.site)
     if (halved.length > 0) notes.push(`Counts are divided by 2 for ${listNames(halved)}.`)
     if (sitesWithoutHourly.length > 0) {
@@ -1213,9 +1219,12 @@ export function analyze(data: ProcessedData, config: ProjectConfig): AnalysisRes
   const scopes: ScopeAnalysis[] = []
   if (grids.length > 0) {
     const included = grids.filter((g) => g.series.settings.includeInAll && g.series.bins.length > 0)
-    scopes.push(analyzeScope({ scope: ALL_SITES, label: ALL_SITES_LABEL, isAll: true, grids: included, allGrids: grids }, ctx, noun))
+    const removedSites = removedSitesOf(data.rawNames, config).map((r) => r.site)
+    scopes.push(
+      analyzeScope({ scope: ALL_SITES, label: ALL_SITES_LABEL, isAll: true, grids: included, allGrids: grids, removedSites }, ctx, noun),
+    )
     for (const g of grids) {
-      scopes.push(analyzeScope({ scope: g.site, label: g.site, isAll: false, grids: [g], allGrids: grids }, ctx, noun))
+      scopes.push(analyzeScope({ scope: g.site, label: g.site, isAll: false, grids: [g], allGrids: grids, removedSites }, ctx, noun))
     }
   }
 

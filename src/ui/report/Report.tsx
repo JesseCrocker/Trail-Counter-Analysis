@@ -9,6 +9,7 @@ import { CHART_IDS } from '../../charts/options/types'
 import { effectiveSeasonSel, scopeSeasons, seasonFilterOptions } from '../../charts/options/seasons'
 import { CHART_THEMES, useResolvedTheme } from '../../charts/theme'
 import type { Snapshot } from '../../engine/protocol'
+import { removedSitesOf } from '../../lib/config'
 import { nowIsoLocal } from '../../lib/time'
 import { ALL_SITES, type ProjectConfig, type SeasonSel } from '../../lib/types'
 import { useApp } from '../../state/store'
@@ -79,7 +80,11 @@ function ReportBody({ snapshot }: { snapshot: Snapshot }) {
   return (
     <Card id="report" title="Report" actions={headerActions} className="report">
       {!scope ? (
-        <EmptyState title="No sites with data yet">Add counter files with data to see the report.</EmptyState>
+        removedSitesOf(snapshot.rawNames, snapshot.config).length > 0 ? (
+          <EmptyState title="Every site is removed">Restore a site under Sites (step 2) to see the report.</EmptyState>
+        ) : (
+          <EmptyState title="No sites with data yet">Add counter files with data to see the report.</EmptyState>
+        )
       ) : (
         <>
           <ScopeNav scopes={scopes} value={scope.scope} onChange={setScopeId} tabs={tabs} idBase={idBase} panelId={panelId} />

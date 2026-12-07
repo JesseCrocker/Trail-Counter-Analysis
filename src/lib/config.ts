@@ -22,6 +22,7 @@ import {
   type Ms,
   type ProjectConfig,
   type ProjectFileEntry,
+  type RawNameInfo,
   type SeasonConfig,
   type SeasonPreset,
   type SiteSettings,
@@ -104,7 +105,8 @@ function isDefaultSettings(s: SiteSettings): boolean {
     s.halve === DEFAULT_SITE_SETTINGS.halve &&
     s.includeInAll === DEFAULT_SITE_SETTINGS.includeInAll &&
     s.deviceOverlap === DEFAULT_SITE_SETTINGS.deviceOverlap &&
-    !s.notes
+    !s.notes &&
+    !s.removed
   )
 }
 
@@ -191,6 +193,7 @@ function cleanSettings(s: Partial<SiteSettings> | undefined): SiteSettings {
   if (typeof s.includeInAll === 'boolean') out.includeInAll = s.includeInAll
   if (s.deviceOverlap === 'one' || s.deviceOverlap === 'sum') out.deviceOverlap = s.deviceOverlap
   if (typeof s.notes === 'string' && s.notes !== '') out.notes = s.notes
+  if (s.removed === true) out.removed = true
   return out
 }
 
@@ -205,11 +208,59 @@ export function setSiteSettings(config: ProjectConfig, site: string, patch: Part
   const key = normalizeName(site)
   const next = draft(config)
   const merged: Partial<SiteSettings> = { ...siteSettings(config, key) }
-  for (const k of ['halve', 'includeInAll', 'deviceOverlap', 'notes'] as const) {
+  for (const k of ['halve', 'includeInAll', 'deviceOverlap', 'notes', 'removed'] as const) {
     if (patch[k] !== undefined) (merged as Record<string, unknown>)[k] = patch[k]
   }
   setOwn(next.sites, key, cleanSettings(merged))
   return next
+}
+
+/** True when the user removed this site from the results (SPEC §5 step 4a). */
+export function isSiteRemoved(config: ProjectConfig, site: string): boolean {
+  return siteSettings(config, site).removed === true
+}
+
+/**
+ * Remove a site from the results, or restore it (SPEC §7.3). Only the site's settings entry changes: the counter
+ * files, aliases, exclusions and other settings are kept, so restoring brings back exactly what was there. The flag
+ * belongs to the site name, so data for this site in counter files added later is left out too.
+ */
+export function setSiteRemoved(config: ProjectConfig, site: string, removed: boolean): ProjectConfig {
+  return setSiteSettings(config, site, { removed })
+}
+
+/**
+ * Drop a site's settings entry so the site has default settings. Used when a counter is given a brand-new site name
+ * (SPEC §7.3), so a leftover entry for that name (e.g. a removed site that no longer has counters) doesn't apply.
+ */
+export function resetSiteSettings(config: ProjectConfig, site: string): ProjectConfig {
+  const d = draft(config)
+  delete d.sites[normalizeName(site)]
+  return d
+}
+
+/**
+ * Removed sites that have data in the loaded files (SPEC §5 step 4a): each with its counters and how many bins they
+ * hold, sorted by name. Reads `rawNames` from processData (any config) and decides removal and site membership by
+ * `config`, so the UI can call it with the current config before the engine has recomputed.
+ */
+export function removedSitesOf(
+  rawNames: readonly Pick<RawNameInfo, 'rawName' | 'binCount'>[],
+  config: ProjectConfig,
+): { site: string; rawNames: string[]; binCount: number }[] {
+  const out = new Map<string, { site: string; rawNames: string[]; binCount: number }>()
+  for (const r of rawNames) {
+    const st = siteOf(config, r.rawName)
+    if (!isSiteRemoved(config, st)) continue
+    let e = out.get(st)
+    if (!e) out.set(st, (e = { site: st, rawNames: [], binCount: 0 }))
+    e.rawNames.push(r.rawName)
+    e.binCount += r.binCount
+  }
+  return [...out.values()]
+    .filter((e) => e.binCount > 0)
+    .map((e) => ({ ...e, rawNames: e.rawNames.sort(compareNames) }))
+    .sort((a, b) => compareNames(a.site, b.site))
 }
 
 /* ------------------------------------------------------------------ */
@@ -817,6 +868,10 @@ function validateSites(input: unknown, warnings: string[]): Record<string, SiteS
       else warnings.push(`The overlap setting for site ${quote(k)} was unreadable; the counter with the most data is used.`)
     }
     if (typeof v.notes === 'string' && v.notes !== '') s.notes = v.notes
+    if (hasOwn(v, 'removed')) {
+      if (v.removed === true) s.removed = true
+      else if (v.removed !== false) warnings.push(`Whether site ${quote(k)} is removed from the results was unreadable; it is included.`)
+    }
     setOwn(out, k, s)
   }
   return out

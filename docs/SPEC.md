@@ -219,7 +219,7 @@ A log is a **factory-default log** when its `*Counter name`, normalised as in §
 ```
 
 - **Aliases**: keys are §2.3-normalised raw names, values are final site names (single-level). Rename/merge operations rewrite every alias so it points at a final site name. Aliases for raw names absent from loaded files are kept, so they apply to future files.
-- **Sites** (missing entry = defaults): `halve` (×0.5), `includeInAll` (default true), `deviceOverlap` (`"one"` default | `"sum"`; see §5 step 6), `notes`.
+- **Sites** (missing entry = defaults): `halve` (×0.5), `includeInAll` (default true), `deviceOverlap` (`"one"` default | `"sum"`; see §5 step 6), `notes`, `removed` (default false; see §5 step 4a). `removed` is written only when true, and a value that is neither `true` nor `false` is read as false with a warning.
 - **Exclusions**: half-open `[start, end)` at whole-hour precision. Both are always full `YYYY-MM-DDTHH:mm` with minutes `00`. A bin is excluded if it **overlaps** the range: `binStart < end && binStart + binHours·3.6e6 > start`. `appliesTo.kind`:
   - `all`: every site.
   - `site`: a final site name.
@@ -245,6 +245,7 @@ Input: parsed files in **canonical order** (config `files` order, then load orde
    - **Name**: the surviving bin takes the raw name (and so the site) of the **earliest-downloaded** log that contains it, because that was the name in force when it was recorded. Order: earliest sane `downloadedAt`, then earlier file, then lower log index. A counter renamed between downloads that weren't erased is therefore not double-counted.
    - Identical overlapping bins are expected (re-downloads) and are counted as "already loaded", not as warnings.
 4. **Map** each surviving bin's raw name to its site via `siteAliases`.
+   - 4a. **Removed sites** (`removed: true`) are dropped here, after dedupe, so removing a site takes away exactly the bins it showed and every other site is unchanged. Their raw names stay in `RawNameInfo` with their bin counts, so they can be listed and restored. Every quality issue about a removed site is dropped and replaced by one info issue (`removed-site`) giving how much data is left out and over what span. The flag belongs to the site name, so data for that site in files added later is left out too. The counter files themselves are never changed: the project zip keeps them byte-for-byte.
 5. **Exclusions** remove bins (all / site / counter), and the removed bins are kept for shading and stats.
 6. **Combine devices within a site** for the same `binStart`, which only matters when distinct serials overlap in time. A quality issue "N hours where two counters overlap at site X" is raised either way.
    - `deviceOverlap: "one"` (default, for a misspelling or a replacement counter at the same spot): use the value from the device with the most bins in that site. Ties go to the lexicographically smaller device key.
@@ -310,7 +311,7 @@ Every analysis is available per season, and A1/A2/A8 also for "all seasons combi
   2. the Levenshtein distance is ≤ 2 for names of ≥ 5 chars, **except** names that differ only in digits or in a whole directional/ordinal word (north, south, east, west, upper, lower, inner, outer, left, right, old, new, first/second…), or
   3. the same serial was used under different names (worded "Same device used under two names: combine only if it stayed at the same location").
 
-  Rule 2 is suppressed when the two names overlap in time with different serials. Rules 1 and 2 never involve a factory-derived name (`FRESH FROM FACTORY` or `FRESH FROM FACTORY (<serial>)`, §2.7), since it says nothing about where a counter stood. Only rule 3 applies to such a name, which links an unconfigured counter to the name it was given later. Evidence is shown: serials, date ranges, and aligned mini daily sparklines. **Combine** and **Not the same** are offered, and the latter is persisted.
+  Names in a removed site (§5 step 4a) take part in no rule. Rule 2 is suppressed when the two names overlap in time with different serials. Rules 1 and 2 never involve a factory-derived name (`FRESH FROM FACTORY` or `FRESH FROM FACTORY (<serial>)`, §2.7), since it says nothing about where a counter stood. Only rule 3 applies to such a name, which links an unconfigured counter to the name it was given later. Evidence is shown: serials, date ranges, and aligned mini daily sparklines. **Combine** and **Not the same** are offered, and the latter is persisted.
 
 ---
 
@@ -343,6 +344,7 @@ Every analysis is available per season, and A1/A2/A8 also for "all seasons combi
 - **Sites table**: site name, which is **editable here and only here** (a rename rewrites aliases, the sites entry and exclusions); names merged; "Divide counts by 2" toggle (helper: "Use when the counter sees each visitor twice, e.g. on an out-and-back trail"); "Include in All-sites totals" toggle (helper: "To approximate area visits, include only counters at separate entry points"); and the overlap policy, shown only when distinct serials overlap.
 - **Combine B into A**: A's settings win. If `halve` or `includeInAll` differ, a confirmation lists the differences. B's site-scoped exclusions become `counter`-scoped exclusions for B's raw names, so they don't delete A's good data, and the user is told.
 - **Separate** (per merged raw name): the name becomes its own site with default settings. Exclusions stay as they are, with a notice.
+- **Remove** (per site, in the Sites table): sets `removed` (§5 step 4a). It applies at once with no dialog, because it's undone just as easily: the result line offers **Undo**, and the site moves to a **Removed sites** list below the table (name, counters, amount and span of data, **Restore**). Restoring brings back the site with the settings, aliases and exclusions it had. A removed site has no row in the Sites table, no report tab and no merge suggestions. Its counters stay in the counter names table, where the select shows "<site> (removed)". Moving a counter to another site takes it out of the removed site. A site can't be renamed to, or created with, the name of a removed site; the user is told to restore it first. The All-sites notes and the About sheet list the removed sites. When every site is removed, the report says so and points to Sites.
 - Sites with no data don't appear as rows or report tabs. Their config entries are kept.
 - Merge suggestions with evidence (§6.4), offering Combine / Not the same.
 
@@ -382,7 +384,7 @@ Every analysis is available per season, and A1/A2/A8 also for "all seasons combi
 - **All charts zip**: A1/A2/A8 as "all seasons" plus the most recent season; the other charts once. Organised as `<scope>/<NN>-<analysis>[-<season>].png`. Charts are rendered one at a time with progress and Cancel. Empty charts are skipped and listed in an index `README.txt`. Filename: `<project>-charts-YYYY-MM-DD.zip`.
 
 ### 8.2 Spreadsheet (`<project>-report-YYYY-MM-DD.xlsx`)
-- **About**: project name, generated-at, app version, season definition and wording, week numbering, the site table (names in counter files → site, divide by 2, include in All, overlap policy), exclusions (with target and reason), methodology notes (the §5–6 definitions in plain language, including the counter-clock note and the "counter passes" note), and the disclaimer.
+- **About**: project name, generated-at, app version, season definition and wording, week numbering, the site table (names in counter files → site, divide by 2, include in All, overlap policy) followed by the removed sites, exclusions (with target and reason), methodology notes (the §5–6 definitions in plain language, including the counter-clock note and the "counter passes" note), and the disclaimer.
 - Report-ready **wide** sheets, mirroring the on-screen tables:
   - `Season totals`: rows = scopes, columns per season (total, coverage %), plus Δ% (like-for-like).
   - `Monthly`, `Weekly`, `Day of week`, `Hour of day`: one block per scope (a scope title row, then rows in season order and one column per season, with "all seasons" where relevant), with a blank row between blocks.

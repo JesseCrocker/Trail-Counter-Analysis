@@ -13,6 +13,7 @@ anywhere: every file is processed locally in your browser.
   automatically.
 - **Configuration**
   - Rename sites, or merge sites whose counter names were misspelled.
+  - Remove a site from the results (e.g. a test counter). Its files stay in the project unchanged, and you can restore it.
   - Divide counts in half per site (out-and-back trails where each visitor passes twice).
   - Exclude date/time ranges per site (or for all sites), e.g. when a counter malfunctioned.
   - Choose the analysis season: calendar year, winter (Nov–May, for ski areas), summer, or custom.

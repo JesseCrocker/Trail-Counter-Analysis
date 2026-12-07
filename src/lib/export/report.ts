@@ -23,7 +23,7 @@
  * - Site settings (incl. notes) are read from `config`, not from `data.sites[].settings`, because the engine does
  *   not recompute processed data when only a note changes (SPEC §9).
  */
-import { exclusionRangeMs, siteOf, siteSettings } from '../config'
+import { exclusionRangeMs, removedSitesOf, siteOf, siteSettings } from '../config'
 import { formatPct, formatTotal, pctDecimals } from '../format'
 import { describeWindow, seasonWindow } from '../season'
 import { formatDateHuman, formatDateTime, formatMonthDay, localDateOfStamp, MONTH_LONG, MONTH_SHORT, parseIsoLocal, parts, WEEKDAY_LONG, weekdayMon0 } from '../time'
@@ -361,6 +361,14 @@ function aboutSheet(c: Ctx, opts: ReportOptions, hourlyRows: number, hourlyInclu
         set.notes ?? null,
       ])
     }
+  }
+  const removedSites = removedSitesOf(data.rawNames, config)
+  if (removedSites.length > 0) {
+    const names = removedSites.map((r) =>
+      r.rawNames.length === 1 && r.rawNames[0] === r.site ? r.site : `${r.site} (${r.rawNames.join(', ')})`,
+    )
+    rows.push([])
+    rows.push([`Removed in Sites and left out of this whole report: ${names.join('; ')}.`])
   }
 
   /* Exclusions */
@@ -1164,6 +1172,7 @@ const KIND_LABEL: Record<QualityKind, string> = {
   gap: 'Gap in the data',
   'empty-log': 'Empty counter log',
   'rejected-file': 'File not loaded',
+  'removed-site': 'Removed site',
   other: 'Other',
 }
 

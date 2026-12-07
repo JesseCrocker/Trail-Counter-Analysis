@@ -483,6 +483,7 @@ export const QUALITY_KIND_LABEL: Record<QualityKind, string> = {
   gap: 'Gaps in the record',
   'empty-log': 'Empty counter logs',
   'rejected-file': 'Files not used',
+  'removed-site': 'Removed from the results',
   other: 'Other notes',
 }
 

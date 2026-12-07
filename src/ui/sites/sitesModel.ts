@@ -6,7 +6,7 @@
  * timelines) are used only where the snapshot still describes the same site.
  */
 import type { Snapshot } from '../../engine/protocol'
-import { combineSites, siteOf, siteSettings } from '../../lib/config'
+import { combineSites, isSiteRemoved, siteOf, siteSettings } from '../../lib/config'
 import { compareNames, normalizeName } from '../../lib/names'
 import { dayStart } from '../../lib/time'
 import type {
@@ -73,6 +73,8 @@ export interface CounterRow {
   isNew: boolean
   /** True when this is the only counter (with or without data) in its current site. */
   alone: boolean
+  /** True when its current site is removed from the results. */
+  removed: boolean
 }
 
 export interface SiteRow {
@@ -84,6 +86,8 @@ export interface SiteRow {
   first: Ms | null
   last: Ms | null
   binCount: number
+  /** Bin widths in hours over its counters (for amountText). */
+  binHours: number[]
   /** Hours where ≥ 2 devices overlapped (from the snapshot; 0 while the snapshot describes a different site). */
   deviceOverlapHours: number
   /** Stable React key that survives a rename (the sorted raw names). */
@@ -111,17 +115,28 @@ function sameSet(a: string[], b: string[]): boolean {
 
 /**
  * Site rows under the current config. Sites with no surviving bins are left out (SPEC §7.3: their config entries are
- * kept but they don't appear). Sorted by name.
+ * kept but they don't appear), and so are removed sites (see deriveRemovedSiteRows). Sorted by name.
  */
 export function deriveSiteRows(snapshot: Pick<Snapshot, 'rawNames' | 'sites'>, config: ProjectConfig): SiteRow[] {
+  return deriveRows(snapshot, config, false)
+}
+
+/** Rows of the sites removed from the results that have data in the loaded files (the "Removed sites" list). */
+export function deriveRemovedSiteRows(snapshot: Pick<Snapshot, 'rawNames' | 'sites'>, config: ProjectConfig): SiteRow[] {
+  return deriveRows(snapshot, config, true)
+}
+
+function deriveRows(snapshot: Pick<Snapshot, 'rawNames' | 'sites'>, config: ProjectConfig, removed: boolean): SiteRow[] {
   const groups = rawNamesBySite(snapshot.rawNames, config)
   const info = new Map(snapshot.rawNames.map((r) => [r.rawName, r]))
   const rows: SiteRow[] = []
   for (const [site, names] of groups) {
+    if (isSiteRemoved(config, site) !== removed) continue
     let binCount = 0
     let first: Ms | null = null
     let last: Ms | null = null
     const serials = new Set<string>()
+    const hours = new Set<number>()
     for (const n of names) {
       const r = info.get(n)
       if (!r) continue
@@ -129,6 +144,7 @@ export function deriveSiteRows(snapshot: Pick<Snapshot, 'rawNames' | 'sites'>, c
       if (r.first !== null && (first === null || r.first < first)) first = r.first
       if (r.last !== null && (last === null || r.last > last)) last = r.last
       for (const s of r.serials) serials.add(s)
+      for (const h of r.binHours) hours.add(h)
     }
     if (binCount === 0) continue
     const snap = snapshot.sites.find((s) => s.site === site)
@@ -141,6 +157,7 @@ export function deriveSiteRows(snapshot: Pick<Snapshot, 'rawNames' | 'sites'>, c
       first,
       last,
       binCount,
+      binHours: [...hours].sort((a, b) => a - b),
       deviceOverlapHours: sameSite && snap ? snap.deviceOverlapHours : 0,
       key: names.join('\u0000'),
     })
@@ -158,7 +175,13 @@ export function deriveCounterRows(
   const isNew = new Set(newCounterNames.map(normalizeName))
   return snapshot.rawNames.map((info) => {
     const site = siteOf(config, info.rawName)
-    return { info, site, isNew: isNew.has(normalizeName(info.rawName)), alone: (groups.get(site)?.length ?? 0) <= 1 }
+    return {
+      info,
+      site,
+      isNew: isNew.has(normalizeName(info.rawName)),
+      alone: (groups.get(site)?.length ?? 0) <= 1,
+      removed: isSiteRemoved(config, site),
+    }
   })
 }
 
@@ -166,8 +189,8 @@ export function deriveCounterRows(
 /* Summary line                                                        */
 /* ================================================================== */
 
-/** "3 sites · 1 combined · 2 divided by 2 · 1 not in All sites · 1 suggestion to review". */
-export function sitesSummary(rows: Pick<SiteRow, 'rawNames' | 'settings'>[], suggestions: number): string {
+/** "3 sites · 1 combined · 2 divided by 2 · 1 not in All sites · 1 removed · 1 suggestion to review". */
+export function sitesSummary(rows: Pick<SiteRow, 'rawNames' | 'settings'>[], suggestions: number, removed = 0): string {
   const parts = [plural(rows.length, 'site')]
   const combined = rows.filter((r) => r.rawNames.length > 1).length
   const halved = rows.filter((r) => r.settings.halve).length
@@ -175,6 +198,7 @@ export function sitesSummary(rows: Pick<SiteRow, 'rawNames' | 'settings'>[], sug
   if (combined) parts.push(`${combined} combined`)
   if (halved) parts.push(`${halved} divided by 2`)
   if (left) parts.push(`${left} not in All sites`)
+  if (removed) parts.push(`${removed} removed`)
   if (suggestions) parts.push(plural(suggestions, 'suggestion') + ' to review')
   return parts.join(' · ')
 }
@@ -234,6 +258,16 @@ export function combineMessage(from: string, into: string, fromRawNames: string[
       `(${nameList(fromRawNames)}), so ${converted === 1 ? 'it doesn’t' : 'they don’t'} remove data from the rest of ${q(into)}.`
   }
   return msg
+}
+
+/** Plain-language result of removing a site from the results. */
+export function removeMessage(site: string): string {
+  return `Removed ${q(site)} from the results. Its counter files are unchanged, and you can restore it under “Removed sites”.`
+}
+
+/** Plain-language result of restoring a removed site. */
+export function restoreMessage(site: string): string {
+  return `Restored ${q(site)}. Its data is back in the results, with the settings it had before.`
 }
 
 /**
@@ -350,6 +384,8 @@ export function deriveMergeViews(
     if (config.dismissedSuggestions.includes(s.id)) continue
     const siteA = siteOf(config, s.a)
     const siteB = siteOf(config, s.b)
+    // Hidden while either name is in a removed site (the engine leaves those out too once it has recomputed).
+    if (isSiteRemoved(config, siteA) || isSiteRemoved(config, siteB)) continue
     let intoSite = siteOf(config, s.into)
     let fromSite: string | null
     if (siteA === siteB) {
