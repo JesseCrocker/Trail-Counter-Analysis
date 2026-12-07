@@ -10,7 +10,7 @@
  *                            column per season, Notes column with partial markers), blank row between blocks.
  *   Day of week / Hour of day  wide, like Monthly but with an "All seasons" column first; estimated markers.
  *   Data – …                 tidy long sheets with a Scope column, frozen bold header and auto-filter.
- *   Coverage, Quality        long sheets.
+ *   Coverage, Missing days, Quality   long sheets (Missing days: SPEC §6.5, src/lib/missing.ts).
  *   Hourly data              optional (opts.includeHourly and at most HOURLY_MAX_ROWS rows).
  *
  * Values are written unrounded; display formats are '#,##0' (totals), '#,##0.0' (averages) and '0.0%' (coverage, Δ%).
@@ -25,6 +25,7 @@
  */
 import { exclusionRangeMs, removedSitesOf, siteOf, siteSettings } from '../config'
 import { formatPct, formatTotal, pctDecimals } from '../format'
+import { rangeWhere, siteSeasonDays, siteSeasons, sitesWithSeasons, type MissingKind } from '../missing'
 import { describeWindow, seasonWindow } from '../season'
 import { formatDateHuman, formatDateTime, formatMonthDay, localDateOfStamp, MONTH_LONG, MONTH_SHORT, parseIsoLocal, parts, WEEKDAY_LONG, weekdayMon0 } from '../time'
 import {
@@ -251,6 +252,7 @@ function methodology(c: Ctx): string[] {
     'Sites. A site is one or more names in counter files combined together (see the Sites table above). When two different counters at one site recorded the same hour, either one counter is used ("Use one counter": the one with the most data) or the counts are added ("Add counters together": an hour then counts only if every counter running at the time recorded it). "Divide counts by 2" halves every count of the site.',
     'Missing data. Hours with no record, and excluded ranges, are treated as missing, not zero. Nothing is estimated or filled in, so totals cover only the hours that were recorded. Weeks and months with no data at all have no row.',
     'Coverage. A covered hour is an hour inside a record (a daily record covers all 24 hours of its date). A complete day has all 24 hours covered, or a daily record. Days with data have at least one covered hour. Coverage = covered hours ÷ (24 × days in the ' + n + ').',
+    `Missing days. For each site and ${n}, the Missing days sheet lists the days without all 24 hours recorded: days with no data (noting when they are before the site's first record or after its last, as in the Coverage sheet), days excluded by you, and partial days with the hours recorded. Days after the latest record in your data (kept or excluded, at any site) are listed once as "After your latest data": they are not missing yet, but the coverage still counts them as not covered.`,
     `${c.noun}s. The ${n} runs ${window} (${PRESET_NAMES[s.preset] ?? s.preset}). Each record belongs to the ${n} that contains the date it starts on; records outside every ${n} are not analysed. A ${n} is "in progress" when it ends after the latest date in your data, "partial" when its coverage is below 90%, and complete otherwise.`,
     'Daily and multi-hour records. A record covering a whole day (or several hours) counts toward the date it starts on. Such records are included in daily, weekly, monthly and ' + n + ' totals, but left out of the hour-of-day and hour × weekday figures.',
     'Averages. Hour of day: average users in each hour (by hour starting), over complete days with hourly data, so the 24 hourly averages add up to the average day. Day of week: the mean daily total over complete days on that weekday, with the median and the number of days (n); results from fewer than 4 days are uncertain. Average per complete day (weeks, months, ' + n + 's): the mean daily total over the complete days in that period.',
@@ -1161,6 +1163,42 @@ function coverageSheet(c: Ctx): SheetSpec {
   return { name: 'Coverage', rows }
 }
 
+const MISSING_LABEL: Record<MissingKind, string> = { none: 'No data', excluded: 'Excluded by you', partial: 'Partial day' }
+
+const upperFirst = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
+
+/** Missing days (SPEC §6.5): per site and season, every range of days without all 24 hours recorded. */
+function missingDaysSheet(c: Ctx): SheetSpec {
+  const rows: CellInput[][] = [['Site', c.noun, 'From', 'To', 'Days', 'Missing', 'Hours recorded', 'Hours excluded', 'Note']]
+  for (const site of sitesWithSeasons(c.analysis)) {
+    for (const season of siteSeasons(c.analysis, site)) {
+      const d = siteSeasonDays(c.analysis, site, season.key)
+      if (!d) continue
+      const last = season.endExclusive - DAY_MS
+      for (const r of d.ranges) {
+        const where = rangeWhere(r, d)
+        rows.push([
+          site,
+          season.label,
+          date(r.start),
+          date(r.end),
+          int(r.days),
+          MISSING_LABEL[r.kind],
+          r.kind === 'partial' ? int(r.hoursCovered) : null,
+          r.excludedHours > 0 ? int(r.excludedHours) : null,
+          where ? upperFirst(where) : null,
+        ])
+      }
+      if (d.laterFrom !== null) {
+        rows.push([site, season.label, date(d.laterFrom), date(last), int(d.counts.later), 'After your latest data', null, null, `Not missing yet; still counted as not covered in the ${c.nounLower} coverage`])
+      } else if (d.ranges.length === 0) {
+        rows.push([site, season.label, date(season.start), date(last), int(0), 'None', null, null, 'Every day has all 24 hours recorded'])
+      }
+    }
+  }
+  return { name: 'Missing days', rows }
+}
+
 const KIND_LABEL: Record<QualityKind, string> = {
   parse: 'Reading the file',
   'duplicate-file': 'Duplicate file',
@@ -1250,6 +1288,7 @@ export function buildReportWorkbook(analysis: AnalysisResult, data: ProcessedDat
     hourOfDayData(c),
     heatmapData(c),
     coverageSheet(c),
+    missingDaysSheet(c),
     qualitySheet(c),
   ]
   if (includeHourly) sheets.push(hourlySheet(c))

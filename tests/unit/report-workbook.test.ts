@@ -227,6 +227,7 @@ describe('report workbook: package and sheets', () => {
       'Data – Hour of day',
       'Data – Hour x weekday',
       'Coverage',
+      'Missing days',
       'Quality',
       'Hourly data',
     ])
@@ -253,12 +254,12 @@ describe('report workbook: package and sheets', () => {
   it('gives long sheets a bold frozen header and an auto-filter; wide sheets have neither', async () => {
     const { wb } = await workbookFor(winter())
     for (const s of wb.sheets) {
-      const long = s.name.startsWith('Data – ') || ['Coverage', 'Quality', 'Hourly data'].includes(s.name)
+      const long = s.name.startsWith('Data – ') || ['Coverage', 'Missing days', 'Quality', 'Hourly data'].includes(s.name)
       if (long) {
         expect(s.xml, s.name).toContain('<pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/>')
         expect(s.xml, s.name).toContain('<autoFilter ref="A1:')
         expect(s.rows[0].every((c) => c.s === STYLE.bold), s.name).toBe(true)
-        expect(val(s.rows[0], 0), s.name).toBe(s.name === 'Coverage' ? 'Site' : s.name === 'Quality' ? 'Level' : s.name === 'Hourly data' ? 'Site' : 'Scope')
+        expect(val(s.rows[0], 0), s.name).toBe(['Coverage', 'Missing days', 'Hourly data'].includes(s.name) ? 'Site' : s.name === 'Quality' ? 'Level' : 'Scope')
       } else {
         expect(s.xml, s.name).not.toContain('<pane')
         expect(s.xml, s.name).not.toContain('<autoFilter')
@@ -438,6 +439,46 @@ describe('report workbook: values', () => {
   })
 })
 
+describe('report workbook: Missing days', () => {
+  it('lists every range without full data per site and year, the days after the latest data, and complete years', async () => {
+    const { wb } = await workbookFor(defaultConfig(), false)
+    const sheet = wb.sheet('Missing days')
+    expect(texts(sheet.rows[0])).toEqual(['Site', 'Year', 'From', 'To', 'Days', 'Missing', 'Hours recorded', 'Hours excluded', 'Note'])
+    const rows = records(sheet)
+    const of = (site: string, year: string) => rows.filter((r) => r.Site === site && r.Year === year)
+    const day = (y: number, m: number, d: number) => serial(Date.UTC(y, m - 1, d))
+    // The logging gap in the sample: no records from Aug 5, 00:00 until Aug 19, 00:00.
+    expect(of('Valley Path', '2023')).toEqual([
+      { Site: 'Valley Path', Year: '2023', From: day(2023, 8, 5), To: day(2023, 8, 18), Days: 14, Missing: 'No data', 'Hours recorded': null, 'Hours excluded': null, Note: null },
+    ])
+    // The sample starts on Nov 1, 2022.
+    expect(of('Nordic Loop', '2022')).toEqual([
+      expect.objectContaining({ From: day(2022, 1, 1), To: day(2022, 10, 31), Days: 304, Missing: 'No data', Note: "Before this site's first record (Nov 1, 2022)" }),
+    ])
+    expect(of('Nordic Loop', '2024')).toEqual([expect.objectContaining({ From: day(2024, 1, 1), To: day(2024, 12, 31), Days: 0, Missing: 'None' })])
+    // The last download ends Jun 2, 2025 at 09:00.
+    expect(of('Nordic Loop', '2025')).toEqual([
+      expect.objectContaining({ From: day(2025, 6, 2), To: day(2025, 6, 2), Days: 1, Missing: 'Partial day', 'Hours recorded': 9 }),
+      expect.objectContaining({ From: day(2025, 6, 3), To: day(2025, 12, 31), Days: 212, Missing: 'After your latest data' }),
+    ])
+    // "Ridge Trial" (not combined here) takes over from "Ridge Trail" where the second download starts adding hours.
+    expect(of('Ridge Trail', '2024').at(-1)).toMatchObject({ To: day(2024, 12, 31), Missing: 'No data', Note: "After this site's last record (Jun 3, 2024)" })
+    expect(sheet.rows.slice(1).every((r) => r[2].s === STYLE.date && r[3].s === STYLE.date)).toBe(true)
+  })
+
+  it('shows days excluded by you, and partial days with the excluded hours', async () => {
+    let config = winter()
+    config = addExclusion(config, exclusionFromDays({ kind: 'site', name: 'Nordic Loop' }, '2024-01-10', '2024-01-12', 'Event'))
+    config = addExclusion(config, { appliesTo: { kind: 'site', name: 'Nordic Loop' }, start: '2024-01-14T02:00', end: '2024-01-14T06:00', source: 'manual', reason: 'Spike' })
+    const { wb } = await workbookFor(config, false)
+    const rows = records(wb.sheet('Missing days')).filter((r) => r.Site === 'Nordic Loop' && r.Season === '2023–24')
+    expect(rows).toEqual([
+      expect.objectContaining({ From: serial(Date.UTC(2024, 0, 10)), To: serial(Date.UTC(2024, 0, 12)), Days: 3, Missing: 'Excluded by you', 'Hours excluded': 72 }),
+      expect.objectContaining({ From: serial(Date.UTC(2024, 0, 14)), Days: 1, Missing: 'Partial day', 'Hours recorded': 20, 'Hours excluded': 4 }),
+    ])
+  })
+})
+
 describe('report workbook: About sheet', () => {
   it('documents the project, season, sites, exclusions and methodology, then the disclaimer', async () => {
     let config = winter({ ...defaultConfig(), projectName: 'Valley trails' })
@@ -572,9 +613,10 @@ describe('report workbook: hourly data and edge cases', () => {
     const engine = new Engine()
     await engine.compute(defaultConfig())
     const wb = readWorkbook(await engine.buildWorkbook({ includeHourly: true, generatedAt: GENERATED_AT }))
-    expect(wb.sheets).toHaveLength(17)
+    expect(wb.sheets).toHaveLength(18)
     expect(val(wb.sheet('About').rows.find((r) => val(r, 0) === 'Data in the files'), 1)).toBe('No data')
     expect(records(wb.sheet('Data – Year totals'))).toEqual([])
+    expect(records(wb.sheet('Missing days'))).toEqual([])
     expect(val(wb.sheet('Quality').rows[1], 10)).toBe('No data quality issues found.')
     expect(wb.sheet('Hourly data').rows).toHaveLength(1)
   })

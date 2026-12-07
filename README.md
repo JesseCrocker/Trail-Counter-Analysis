@@ -20,7 +20,9 @@ anywhere: every file is processed locally in your browser.
 - **Reports**, for each site and for all sites together:
   users per hour of day, per day of week, per day of the season, per week, per
   month, total user-days per season, season-to-season change (raw and
-  like-for-like), and an hour × weekday heatmap.
+  like-for-like), and an hour × weekday heatmap. A **Missing days** view shows,
+  for each site and season, a calendar of the days with no data, partial days and
+  days you excluded, and lists them as date ranges.
 - **Downloads**: each chart as PNG/SVG/CSV, all charts as a zip, a full
   spreadsheet (`.xlsx`), and a **project zip**.
 

@@ -162,6 +162,24 @@ test('synthetic data → combine → exclude → season → exports → restore 
   await settle(page)
   await expect(notice(page, 'Added 2 files')).toBeVisible()
 
+  /* ---- Missing days: open from the All-sites coverage table (the sample's logging gap) ---- */
+  const report = page.locator('#report')
+  const missing = report.locator('section.missing')
+  await expect(missing.getByRole('button', { name: 'Show' })).toHaveAttribute('aria-expanded', 'false')
+  await report.getByRole('button', { name: /show missing days for Valley Path, 2023$/ }).click()
+  await expect(missing.getByRole('heading', { name: 'Missing days' })).toBeFocused()
+  await expect(missing.getByLabel('Site')).toHaveValue('Valley Path')
+  await expect(missing.getByLabel('Year')).toHaveValue('2023')
+  await expect(missing.locator('.missing-summary')).toContainText('Of 365 days, 14 days have no data.')
+  await expect(missing.locator('.missing-table tbody tr')).toHaveText([/^Aug 5–18, 2023\s*14\s*No data$/])
+  await expect(missing.locator('.missing-day.is-none')).toHaveCount(14)
+  // The last download ends Jun 2, 2025 at 09:00: a partial day, then the days after the latest data.
+  await missing.getByLabel('Year').selectOption('2025')
+  await expect(missing.locator('.missing-table tbody tr')).toHaveText([/^Jun 2, 2025\s*1\s*9 of 24 hours recorded$/])
+  await expect(missing.locator('.missing-summary')).toContainText('after the latest date in your data')
+  await missing.getByRole('button', { name: 'Hide' }).click()
+  await expect(missing.locator('.missing-cal')).toHaveCount(0)
+
   /* ---- Sites: combine "Ridge Trial" into "Ridge Trail" ---- */
   const sites = page.locator('#step-sites')
   await sites.getByRole('button', { name: 'Combine into “Ridge Trail”' }).click()

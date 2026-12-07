@@ -313,6 +313,17 @@ Every analysis is available per season, and A1/A2/A8 also for "all seasons combi
 
   Names in a removed site (§5 step 4a) take part in no rule. Rule 2 is suppressed when the two names overlap in time with different serials. Rules 1 and 2 never involve a factory-derived name (`FRESH FROM FACTORY` or `FRESH FROM FACTORY (<serial>)`, §2.7), since it says nothing about where a counter stood. Only rule 3 applies to such a name, which links an unconfigured counter to the name it was given later. Evidence is shown: serials, date ranges, and aligned mini daily sparklines. **Combine** and **Not the same** are offered, and the latter is persisted.
 
+### 6.5 Missing days (per site and season)
+- For each site and each season of the analysis in which the site has any record (kept or excluded), every day of the season window gets one status, from the site's covered and excluded hours that day (the per-day hours the coverage % is computed from, §5 "Coverage terms"):
+  - **complete**: 24 covered hours (or a daily record);
+  - **partial day**: 1–23 covered hours (the rest missing or excluded);
+  - **no data**: no record at all;
+  - **excluded**: no covered hours, but records removed by exclusions;
+  - **after the latest data**: no record, and after the latest record in the data (the last day with any record, kept or excluded, at any site, in or out of season). These are not missing yet, so they are not listed as missing, but coverage still counts them as not covered. They always run to the window's end. A day without records before that last record is a real gap (no data), even in a season that ended before it.
+- Days without full data are grouped into chronological ranges: consecutive days with no data, or excluded, form one range; each partial day is its own range with its covered and excluded hours. A no-data range wholly before the site's first kept record, or wholly after its last (over its whole record, not just this season: the dates of "Data from … to …" and the Coverage sheet), says so.
+- The site choices are the sites with at least one such season (All sites: also sites left out of the All-sites totals).
+- So the days always add up to the coverage shown: coverage = Σ covered hours over the window ÷ (24 × days in the window), complete days = the complete count, days with data = complete + partial days.
+
 ---
 
 ## 7. UI
@@ -363,6 +374,7 @@ Every analysis is available per season, and A1/A2/A8 also for "all seasons combi
 ### 7.6 Report
 - Scope tabs: All sites first, then each site. Season filter for A1/A2/A8 (All seasons combined, or one season).
 - One-line coverage summary per scope; site × season coverage table for All sites; included-site list for All sites.
+- **Missing days** (§6.5), closed until asked for: a site select (All sites: every site with a season to show; a site's tab: that site), a season select showing each season's coverage, a one-line summary, a month-by-day calendar (one row per month in season order, one cell per day, coloured by status, with a hover title) and a table of the ranges (days, count, what). Each figure in the All-sites coverage table is a button that opens the panel on that site and season and moves focus to its heading.
 - Chart cards A1–A8. Each card has a title (preset wording), a one-line definition, the chart, a **Table** toggle (accessible table with the same numbers), and **PNG / SVG / CSV** buttons.
 - **Specific empty states** instead of blank axes, e.g. "Hour-of-day needs hourly data; this site records daily totals", "Needs at least two seasons", "No complete days in this period", "All data for this site is excluded or outside the season".
 - Report header buttons: **Spreadsheet (.xlsx)**, **All charts (.zip)** (dialog: this scope / all scopes), **Save project (.zip)**.
@@ -391,6 +403,7 @@ Every analysis is available per season, and A1/A2/A8 also for "all seasons combi
 - Tidy **long** sheets with a `Scope` column, frozen bold header and auto-filter:
   - `Data – Season totals`, `Data – Season change`, `Data – Monthly`, `Data – Weekly` (with start/end dates), `Data – Daily` (hours covered, complete flag), `Data – Day of week` (mean, median, n), `Data – Hour of day`, `Data – Hour x weekday`.
   - `Coverage`: per site first/last record, hours, complete days, and site × season coverage %.
+  - `Missing days` (§6.5): per site and season, one row per range (site, season, from, to, days, no data / excluded by you / partial day, hours recorded, hours excluded, before-first / after-last note), one "After your latest data" row for a season in progress, and one "None" row for a season with every day complete.
   - `Quality`: grouped issues.
 - Optional **`Hourly data`** (site, datetime, users after halving/exclusions): a checkbox in the download dialog, on by default below 300k rows, off above that, and impossible above 1,000,000 rows. When it's omitted, a separate "Hourly data (.csv)" download is offered, and the About sheet notes it.
 - Numbers are unrounded, with display formats `#,##0` (totals), `#,##0.0` (averages) and `0.0%` (coverage/Δ%). Dates are real Excel date cells.
