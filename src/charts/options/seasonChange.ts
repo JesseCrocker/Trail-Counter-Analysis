@@ -66,6 +66,85 @@ function pctAxis(v: number): string {
   return `${v > 0 ? '+' : '−'}${Math.abs(Math.round(v * 10) / 10)}%`
 }
 
+/**
+ * Something drawn at value `at` that needs free space inside the plot: `up` / `down` are the shares of the plot height
+ * it needs above / below `at` (a column's value label beyond its end, a state label above the baseline, half a raw
+ * marker either side).
+ */
+export interface AxisNeed {
+  at: number
+  up: number
+  down: number
+}
+
+/** ECharts' nice interval: 1, 2, 3, 5 or 10 times a power of ten. */
+function niceStep(rough: number): number {
+  const mag = 10 ** Math.floor(Math.log10(rough))
+  const f = rough / mag
+  return (f < 1.5 ? 1 : f < 2.5 ? 2 : f < 4 ? 3 : f < 7 ? 5 : 10) * mag
+}
+
+/** k × step without floating-point noise (0.30000000000000004 → 0.3). */
+const onStep = (k: number, step: number) => Number((k * step).toPrecision(12))
+
+/**
+ * Value axis range for the change chart: nice ticks (about 5 intervals) that always include 0, extended a step at a
+ * time until every need fits inside the plot. Without this, the axis hugged the data, so the label under the lowest
+ * decrease column was drawn over the season names below the plot (and a label above the highest column could run
+ * into the axis name).
+ */
+export function changeAxisRange(needs: AxisNeed[]): { min: number; max: number; interval: number } {
+  const lo = Math.min(0, ...needs.map((n) => n.at))
+  let hi = Math.max(0, ...needs.map((n) => n.at))
+  if (hi === lo) hi = lo + 10
+  let step = niceStep((hi - lo) / 5)
+  for (let tries = 1; ; tries++) {
+    const range = fitAxis(needs, lo, hi, step)
+    // Growing for the labels can leave too many gridlines (a 3-line state label on a 10% step): use a wider step.
+    const wider = niceStep((range.max - range.min) / 5)
+    if ((range.max - range.min) / step <= 7.5 || !(wider > step) || tries === 4) return range
+    step = wider
+  }
+}
+
+function fitAxis(needs: AxisNeed[], lo: number, hi: number, step: number): { min: number; max: number; interval: number } {
+  let kMin = Math.floor(lo / step + 1e-9)
+  let kMax = Math.ceil(hi / step - 1e-9)
+  for (let i = 0; i < 50; i++) {
+    const span = (kMax - kMin) * step
+    const top = Math.max(...needs.map((n) => n.at + n.up * span))
+    const bottom = Math.min(...needs.map((n) => n.at - n.down * span))
+    const growUp = top > kMax * step + 1e-9
+    const growDown = bottom < kMin * step - 1e-9
+    if (!growUp && !growDown) break
+    if (growUp) kMax++
+    if (growDown) kMin--
+  }
+  return { min: onStep(kMin, step), max: onStep(kMax, step), interval: step }
+}
+
+/**
+ * Plot height assumed when turning label sizes into shares of it: a little less than the real plot (about 230 px of the
+ * 320 px card on screen, about 540 px of the 900 px export), so labels get at least the room they need.
+ */
+const plotPx = (frame: Frame) => (frame.export ? 480 : 210)
+/** ECharts' default gap between a column's end and its label. */
+const LABEL_GAP = 5
+/** Width of a state label ("Not enough overlap (23 days)"), which wraps onto several lines. */
+const stateLabelWidth = (frame: Frame) => (frame.export ? 200 : 110)
+
+function shareOfPlot(frame: Frame, lines: number): number {
+  return (LABEL_GAP + lines * frame.font * 1.3) / plotPx(frame)
+}
+
+/** The raw-change diamond, 13px with a 2px surface ring. */
+const RAW_SYMBOL = 13
+
+/** Lines a wrapped state label takes, erring high (average character width taken as 0.65 em). */
+function stateLines(frame: Frame, text: string): number {
+  return Math.max(1, Math.ceil((text.length * 0.65 * frame.font) / stateLabelWidth(frame)))
+}
+
 export interface ChangePair {
   row: SeasonChangeRow
   label: string
@@ -84,7 +163,7 @@ export function seasonChangeOption(theme: ChartTheme, frame: Frame, pairs: Chang
           position: 'top',
           color: theme.textSecondary,
           fontSize: frame.font,
-          width: frame.export ? 200 : 110,
+          width: stateLabelWidth(frame),
           overflow: 'break',
           formatter: () => state,
         },
@@ -106,13 +185,25 @@ export function seasonChangeOption(theme: ChartTheme, frame: Frame, pairs: Chang
   })
   const series: Record<string, unknown>[] = [barSeries('Like-for-like change', lfl, theme.divergingPos, { barMaxWidth: 24 })]
   const raw = pairs.map(({ row }, i) => (rawState(row, noun) === null ? [i, (row.changePct as number) * 100] : [i, null]))
+  const valueLabel = shareOfPlot(frame, 1)
+  const halfMarker = (RAW_SYMBOL / 2 + 2) / plotPx(frame)
+  const needs: AxisNeed[] = pairs.flatMap(({ row }, i): AxisNeed[] => {
+    const state = lflState(row)
+    const v = (row.lflChangePct ?? 0) * 100
+    const column: AxisNeed = state
+      ? { at: 0, up: shareOfPlot(frame, stateLines(frame, state)), down: 0 }
+      : { at: v, up: v < 0 ? 0 : valueLabel, down: v < 0 ? valueLabel : 0 }
+    const r = raw[i][1]
+    return r === null ? [column] : [column, { at: r, up: halfMarker, down: halfMarker }]
+  })
+  const range = changeAxisRange(needs)
   if (raw.some((p) => p[1] !== null)) {
     series.push({
       type: 'scatter',
       name: 'Raw change (full totals)',
       data: raw,
       symbol: 'diamond',
-      symbolSize: 13,
+      symbolSize: RAW_SYMBOL,
       // Beside the column (not on it), so it never covers the column's label.
       symbolOffset: [frame.export ? 34 : 26, 0],
       z: 5,
@@ -129,7 +220,7 @@ export function seasonChangeOption(theme: ChartTheme, frame: Frame, pairs: Chang
       pairs.map((p) => `${p.label}\nvs ${p.prevLabel}`),
       { interval: 0 },
     ),
-    yAxis: valueAxis(theme, frame, 'Change, like-for-like (%)', { formatter: pctAxis, min: (e) => Math.min(0, Math.floor(e.min)) }),
+    yAxis: { ...valueAxis(theme, frame, 'Change, like-for-like (%)', { formatter: pctAxis }), ...range },
     tooltip: tooltip(
       theme,
       'axis',

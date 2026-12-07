@@ -9,7 +9,7 @@ import { buildChart } from '../../src/charts/options/index'
 import { dailyLines, positionInSeason } from '../../src/charts/options/daily'
 import { escapeHtml, withAlpha } from '../../src/charts/options/common'
 import { niceMax } from '../../src/charts/options/heatmap'
-import { lflState } from '../../src/charts/options/seasonChange'
+import { changeAxisRange, lflState, type AxisNeed } from '../../src/charts/options/seasonChange'
 import { capSeasons, MAX_CHART_SEASONS, scopeSeasons, seasonDisplay } from '../../src/charts/options/seasons'
 import { weekSlots, weeklyLines } from '../../src/charts/options/weekly'
 import { CHART_IDS, SCREEN_FRAME, type ChartId, type ChartInput, type Frame } from '../../src/charts/options/types'
@@ -550,6 +550,69 @@ describe('A7 change', () => {
     expect(partial).toContain('coverage 1% → 22%')
     expect(partial).toContain('+5.0%') // the like-for-like value is still the headline
     expect(tipFor(change(2024, {}))).toContain('+10.0%')
+  })
+
+  it('keeps room inside the plot for every column label, so a decrease label never covers the season names', () => {
+    // The reported case: the label under −61.8% was drawn over "2023–24 vs 2022–23" because the axis stopped at −62%.
+    const keys = [2020, 2021, 2022, 2023, 2024]
+    const scope = fakeScope(keys, {
+      seasonChange: [
+        change(2021, { lflFullDayEquivalents: 23, lflSufficient: false, rawComparable: false }),
+        change(2022, { lflChangePct: -0.456, rawComparable: false }),
+        change(2023, { lflChangePct: -0.618, rawComparable: false }),
+        change(2024, { lflChangePct: 0.85, rawComparable: false }),
+      ],
+    })
+    for (const frame of [SCREEN_FRAME, { export: true, font: 16, top: 140, bottom: 100, side: 48 }]) {
+      const o = opt(buildChart('A7', input(fakeAnalysis(keys, CALENDAR, [scope]), scope), frame).option)
+      const y = o.yAxis as Obj
+      expect(y).toMatchObject({ min: -90, max: 120, interval: 30 })
+      // About 210 px of plot on screen (480 px in exports) would be enough: each label's room fits in it.
+      const px = (frame.export ? 480 : 210) / ((y.max as number) - (y.min as number))
+      expect((-61.8 - (y.min as number)) * px).toBeGreaterThanOrEqual(5 + frame.font * 1.3)
+      expect(((y.max as number) - 85) * px).toBeGreaterThanOrEqual(5 + frame.font * 1.3)
+    }
+  })
+
+  it('keeps room above the baseline for a state label when every column is a decrease', () => {
+    const keys = [2020, 2021, 2022]
+    const scope = fakeScope(keys, {
+      seasonChange: [change(2021, { lflFullDayEquivalents: 12, lflSufficient: false, rawComparable: false }), change(2022, { lflChangePct: -0.35, changePct: -0.3 })],
+    })
+    const y = opt(buildChart('A7', input(fakeAnalysis(keys, CALENDAR, [scope]), scope)).option).yAxis as Obj
+    expect(y).toMatchObject({ min: -40, max: 10, interval: 10 })
+  })
+
+  it('changeAxisRange: nice ticks through 0, every need inside the plot, not too many gridlines', () => {
+    // 3 + 10% of 3 doesn't fit under 3: one more 0.5 step.
+    expect(changeAxisRange([{ at: 3, up: 0.1, down: 0 }, { at: 0.4, up: 0.1, down: 0 }])).toEqual({ min: 0, max: 3.5, interval: 0.5 })
+    expect(changeAxisRange([{ at: -2, up: 0, down: 0.1 }])).toEqual({ min: -2.5, max: 0, interval: 0.5 })
+    // Only a state label at 0: a 0–10% axis. Small steps have no floating-point noise.
+    expect(changeAxisRange([{ at: 0, up: 0.3, down: 0 }])).toEqual({ min: 0, max: 10, interval: 2 })
+    expect(changeAxisRange([{ at: 0.3, up: 0.1, down: 0 }])).toEqual({ min: 0, max: 0.35, interval: 0.05 })
+    // A three-line state label on a 10% step would need 9 intervals: a 20% step instead.
+    expect(changeAxisRange([{ at: 0, up: 0.31, down: 0 }, { at: -50, up: 0, down: 0.1 }])).toEqual({ min: -60, max: 40, interval: 20 })
+
+    let seed = 7
+    const rand = () => ((seed = (seed * 16807) % 2147483647) / 2147483647)
+    for (let t = 0; t < 500; t++) {
+      const needs: AxisNeed[] = Array.from({ length: 1 + Math.floor(rand() * 6) }, () => {
+        const at = rand() < 0.15 ? 0 : (rand() - 0.5) * 10 ** (rand() * 4 - 1)
+        const share = 0.03 + rand() * 0.15
+        return at < 0 ? { at, up: 0, down: share } : { at, up: share, down: 0 }
+      })
+      const { min, max, interval } = changeAxisRange(needs)
+      const span = max - min
+      expect(min).toBeLessThanOrEqual(0)
+      expect(max).toBeGreaterThanOrEqual(0)
+      expect(Math.abs(min / interval - Math.round(min / interval))).toBeLessThan(1e-6)
+      expect(Math.abs(max / interval - Math.round(max / interval))).toBeLessThan(1e-6)
+      expect(span / interval).toBeLessThanOrEqual(8)
+      for (const n of needs) {
+        expect(n.at + n.up * span).toBeLessThanOrEqual(max + 1e-9)
+        expect(n.at - n.down * span).toBeGreaterThanOrEqual(min - 1e-9)
+      }
+    }
   })
 
   it('needs at least two seasons, then two in a row', () => {
