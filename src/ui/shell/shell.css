@@ -1,4 +1,4 @@
-/* App shell: top bar, notices, landing, restore dialog, footer. Tokens only. */
+/* App shell: top bar, notices, landing, restore dialog, footer, privacy dialog. Tokens only. */
 
 .skip-link {
   position: absolute;
@@ -507,4 +507,51 @@
 .footer-compat {
   color: var(--text-primary);
   font-weight: 500;
+}
+
+.footer-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 20px;
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Links and the privacy button look alike; 4px padding gives each a 24px-tall target. */
+.footer-link {
+  display: inline-block;
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font-size: inherit;
+  line-height: 16px;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+/* ---------------------------------------------------------------- Privacy dialog */
+
+.privacy {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.privacy p {
+  margin: 0;
+}
+
+.privacy-lead {
+  font-weight: 600;
+}
+
+.privacy-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding-left: 20px;
 }

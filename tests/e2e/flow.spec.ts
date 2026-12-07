@@ -357,3 +357,45 @@ test('synthetic data → combine → exclude → season → exports → restore 
   expect(errors).toEqual([])
   expect(dialogs).toEqual([])
 })
+
+test('footer: contact, privacy policy and GitHub links', async ({ page }) => {
+  await page.goto('/')
+  const links = page.getByRole('navigation', { name: 'Footer links' })
+  await expect(links.getByRole('listitem')).toHaveText(['Contact', 'Privacy policy', /^GitHub/])
+  await expect(links.getByRole('link', { name: 'Contact' })).toHaveAttribute('href', 'mailto:jesse@jessecrocker.com')
+  const github = links.getByRole('link', { name: 'GitHub (opens in a new tab)' })
+  await expect(github).toHaveAttribute('href', 'https://github.com/JesseCrocker/TrailCount')
+  await expect(github).toHaveAttribute('target', '_blank')
+
+  // The policy opens in place (no navigation), starts on Close, and Esc returns focus to the footer.
+  const open = links.getByRole('button', { name: 'Privacy policy' })
+  await open.click()
+  const policy = page.getByRole('dialog', { name: 'Privacy policy' })
+  await expect(policy).toBeVisible()
+  await expect(policy).toContainText('This tool does not collect or store any data.')
+  await expect(policy.getByRole('button', { name: 'Close' })).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(policy).toBeHidden()
+  await expect(open).toBeFocused()
+  await open.click()
+  await policy.getByRole('button', { name: 'Close' }).click()
+  await expect(policy).toBeHidden()
+  expect(page.url()).toMatch(/\/$/)
+
+  // With unsaved changes, the email links don't trigger the "Leave site?" prompt, and the loaded data stays.
+  const dialogs: string[] = []
+  page.on('dialog', (d) => {
+    dialogs.push(d.type())
+    void d.dismiss()
+  })
+  await page.getByRole('button', { name: 'Try with synthetic example data' }).click()
+  await expect(page.locator('.topbar-dirty')).toBeVisible()
+  await links.getByRole('link', { name: 'Contact' }).click()
+  await open.click()
+  await policy.getByRole('link', { name: 'jesse@jessecrocker.com' }).click()
+  await policy.getByRole('button', { name: 'Close' }).click()
+  await page.waitForTimeout(300)
+  expect(dialogs).toEqual([])
+  await expect(page.locator('#report')).toBeVisible()
+  expect(page.url()).toMatch(/\/$/)
+})

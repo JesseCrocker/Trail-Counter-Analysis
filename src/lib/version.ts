@@ -7,3 +7,6 @@ export const DISCLAIMER =
   'TRAFx is a trademark of its owner, used here only to describe file compatibility. Figures are calculated by this ' +
   'tool from your files using the methods described in it; they are not produced or verified by the counter ' +
   'manufacturer. Provided without warranty. Your files are processed entirely in your browser and never uploaded.'
+/** Footer links (SPEC §1.2). */
+export const CONTACT_EMAIL = 'jesse@jessecrocker.com'
+export const SOURCE_URL = 'https://github.com/JesseCrocker/TrailCount'

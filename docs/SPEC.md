@@ -73,6 +73,7 @@ hour, day of week, user days, season) and the user's own wording are fine.
   Any loosening has to be justified here.
 - `localStorage` holds UI conveniences only (theme), never data. No cookies.
 - README privacy note: the static host may log standard request data (IP address, browser) when the page loads. Files are never sent anywhere.
+- Footer links: **Contact** (a `mailto:` link), **Privacy policy** and **GitHub** (the source repository, opened in a new tab so the page and its loaded files stay open). The privacy policy is an in-page dialog, not a separate page, for the same reason. It says no data is collected or stored: files stay in the browser, there are no cookies, analytics or requests after load, only the theme choice is remembered (on the user's device), and the host may log standard request data. The links load nothing until clicked.
 - E2E test: record every request and fail on any cross-origin request, or on any request at all after the initial load, through the whole flow.
 
 ### 1.3 Real data
