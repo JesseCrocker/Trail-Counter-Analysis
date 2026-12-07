@@ -5,14 +5,16 @@
  */
 import { toCsv, type CsvValue } from '../lib/export/csv'
 import { formatAvg, formatChange, formatChangePct, formatPct, formatTotal } from '../lib/format'
+import { cellShare, cellValue, periodWhole, siteShares } from '../lib/siteShare'
 import { WEEKDAY_LONG } from '../lib/time'
 import type { AnalysisResult, DailyRow, ScopeAnalysis } from '../lib/types'
 import { hourLabel } from './options/hourOfDay'
 import { monthKey, monthSlotLabel } from './options/monthly'
 import { fewDays } from './options/dayOfWeek'
 import { lflState, rawState } from './options/seasonChange'
-import { scopeSeasons, seasonRangeText, seasonSelText, statusText } from './options/seasons'
-import { chartExportTitle, ESTIMATED_CAUTION, ESTIMATED_MARKER } from './options/text'
+import { scopeSeasons, seasonDisplay, seasonRangeText, seasonSelText, statusText } from './options/seasons'
+import { combinedLabel } from './options/siteShare'
+import { chartExportTitle, COUNTER_PASSES_NOTE, ESTIMATED_CAUTION, ESTIMATED_MARKER } from './options/text'
 import type { ChartId, Metric } from './options/types'
 import { weekKey, weekSlots, weekValue } from './options/weekly'
 
@@ -397,6 +399,62 @@ function heatmapTable(input: TableInput): TableData {
   }
 }
 
+/**
+ * A10: one row per site in the All-sites totals (every site, never folded into "Other"), then the whole; for all
+ * seasons combined and for each season (only the season when there is just one), the site's value, share and the
+ * figure that says how far to trust it (coverage for totals, complete days for averages).
+ */
+function siteShareTable(input: TableInput): TableData {
+  const { scope, analysis, metric } = input
+  const noun = analysis.periodNoun
+  const n = noun.toLowerCase()
+  if (!scope.isAll) return { caption: caption(input, 'A10', ''), columns: [{ label: 'Site', kind: 'label' }], rows: [], notes: [] }
+  const shares = siteShares(analysis, scope)
+  const rowsByKey = new Map(scope.seasonTotals.map((r) => [r.seasonKey, r]))
+  const periods = shares.periods.length === 2 ? shares.periods.slice(1) : shares.periods
+  const titleOf = (p: (typeof periods)[number]) =>
+    p.seasonKey === null ? combinedLabel(noun) : seasonDisplay(p.label ?? String(p.seasonKey), rowsByKey.get(p.seasonKey))
+  const avg = metric === 'avg'
+  const columns: TableColumn[] = [{ label: 'Site', kind: 'label' }]
+  for (const p of periods) {
+    const t = titleOf(p)
+    columns.push(
+      avg ? { label: `${t}: average per complete day`, kind: 'avg' } : { label: `${t}: users`, kind: 'total' },
+      { label: `${t}: share`, kind: 'pct' },
+      avg ? { label: `${t}: complete days`, kind: 'count' } : { label: `${t}: coverage`, kind: 'pct' },
+    )
+  }
+  const rows: TableCell[][] = shares.sites.map((site, i) => {
+    const cells: TableCell[] = [site]
+    for (const p of periods) {
+      const c = p.cells[i]
+      const v = cellValue(c, metric)
+      // Complete days / coverage whenever the site has data, so a site without an average still shows its 0 days.
+      cells.push(v, v === null ? null : cellShare(c, metric), c === null ? null : avg ? c.completeDays : c.coverage)
+    }
+    return cells
+  })
+  const whole: TableCell[] = [avg ? 'Site averages added together' : 'All sites']
+  for (const p of periods) {
+    const w = periodWhole(p, metric)
+    whole.push(w, w !== null && w > 0 ? 1 : null, avg ? null : p.coverage)
+  }
+  if (shares.sites.length > 0) rows.push(whole)
+  const seasons = periods.filter((p) => p.seasonKey !== null).map((p) => ({ label: p.label ?? '' }))
+  const seasonText = periods.length > 1 ? `${combinedLabel(noun)} and ${seasonRangeText(seasons)}` : seasonRangeText(seasons)
+  return {
+    caption: caption(input, 'A10', seasonText),
+    columns,
+    rows,
+    notes: [
+      avg
+        ? `Share = the site's average users per complete day ÷ the site averages added together. ${combinedLabel(noun)}: the average over all the site's complete days.`
+        : `Share = the site's users ÷ the All-sites total. Coverage = the site's recorded hours ÷ all hours in the ${n}; for all ${n}s combined, ÷ all hours of every ${n}, so a site that started later has lower coverage. The All sites row counts each site only in the ${n}s it recorded, as in the ${n} totals.`,
+      COUNTER_PASSES_NOTE,
+    ],
+  }
+}
+
 const TABLES: Record<ChartId, (input: TableInput) => TableData> = {
   A1: hourOfDayTable,
   A2: dayOfWeekTable,
@@ -406,6 +464,7 @@ const TABLES: Record<ChartId, (input: TableInput) => TableData> = {
   A6: seasonTotalsTable,
   A7: seasonChangeTable,
   A8: heatmapTable,
+  A10: siteShareTable,
 }
 
 export function buildTable(id: ChartId, input: TableInput): TableData {

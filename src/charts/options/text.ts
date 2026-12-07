@@ -26,13 +26,15 @@ export function chartTitle(id: ChartId, noun: Noun): string {
       return `${noun}-to-${n} change`
     case 'A8':
       return 'Users by hour and weekday'
+    case 'A10':
+      return 'Share of users by site'
   }
 }
 
 /** Title used in export headers and file names (adds the metric for A4/A5 averages). */
 export function chartExportTitle(id: ChartId, noun: Noun, metric: Metric): string {
   const t = chartTitle(id, noun)
-  return (id === 'A4' || id === 'A5') && metric === 'avg' ? `${t} (average per complete day)` : t
+  return (id === 'A4' || id === 'A5' || id === 'A10') && metric === 'avg' ? `${t} (average per complete day)` : t
 }
 
 export function chartDefinition(id: ChartId, noun: Noun, metric: Metric, weekStart: 'season' | 'iso'): string {
@@ -60,6 +62,10 @@ export function chartDefinition(id: ChartId, noun: Noun, metric: Metric, weekSta
       return `Change from the previous ${n}, comparing only the dates and hours recorded in both (like-for-like).`
     case 'A8':
       return 'Average users in each hour of each day of the week, over complete days. Darker means busier.'
+    case 'A10':
+      return metric === 'avg'
+        ? `Each site's average users per complete day, as a share of the site averages added together: how busy each site is on days with full data, for all ${n}s combined and for each ${n}.`
+        : `Each site's share of the All-sites total, for all ${n}s combined and for each ${n}.`
   }
 }
 
@@ -98,6 +104,27 @@ export const NO_COMPLETE_DAYS: ChartEmpty = {
 export function needTwoSeasons(noun: Noun): ChartEmpty {
   const n = noun.toLowerCase()
   return { title: `Needs at least two ${n}s`, body: `A change can only be shown once there is data in two ${n}s.` }
+}
+
+export function needTwoSites(noun: Noun): ChartEmpty {
+  return {
+    title: 'Needs at least two sites',
+    body: `This chart compares the sites included in the All-sites totals, and only one of them has data inside the ${noun.toLowerCase()} dates. Include another site under Sites, or add its files.`,
+  }
+}
+
+/** A10 averages when no site has a complete day in any period (the card has no season choice to offer). */
+export function noCompleteDaysAnyPeriod(noun: Noun): ChartEmpty {
+  return {
+    title: `No complete days in any ${noun.toLowerCase()}`,
+    body: 'Averages need days with all 24 hours recorded, and none of the sites has one. Choose Total instead.',
+  }
+}
+
+/** Empty state of a chart that belongs to the All-sites tab only (A10), if it is ever built for a site. */
+export const ALL_SITES_ONLY_EMPTY: ChartEmpty = {
+  title: 'Shown on the All sites tab',
+  body: 'This chart compares the sites included in the All-sites totals.',
 }
 
 export function needConsecutiveSeasons(noun: Noun): ChartEmpty {

@@ -18,6 +18,7 @@ const SAMPLE = generateSampleFiles()
 const SEASON_SHEETS = [
   'About',
   'Season totals',
+  'Share by site',
   'Monthly',
   'Weekly',
   'Day of week',
@@ -106,10 +107,13 @@ async function readNumbers(page: Page): Promise<Numbers> {
   for (const scope of SCOPES) {
     await showScope(page, scope)
     out[`${scope} A6`] = await readTable(page, 'A6')
+    // The share-by-site chart compares sites, so only the All sites tab has it.
+    await expect(chartCard(page, 'A10')).toHaveCount(scope === 'All sites' ? 1 : 0)
   }
   await showScope(page, 'All sites')
   out['All sites A7'] = await readTable(page, 'A7')
   out['All sites A2'] = await readTable(page, 'A2')
+  out['All sites A10'] = await readTable(page, 'A10')
   return out
 }
 
@@ -262,6 +266,18 @@ test('synthetic data → combine → exclude → season → exports → restore 
   expect(nordicRow?.[col(nordic, 'Coverage')]).toMatch(/^99\.\d+%$/)
   expect(before['All sites A7'].rows.map((r) => r[0])).toEqual(['2023–24 vs 2022–23', '2024–25 vs 2023–24'])
   expect(before['All sites A2'].rows.map((r) => r[0])).toEqual(['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'])
+  // Share by site: one row per site, then All sites; each season's users are the A6 totals, and All sites is 100%.
+  const share = before['All sites A10']
+  expect(share.rows.map((r) => r[0])).toEqual([...SCOPES.slice(1), 'All sites'])
+  for (const s of Object.keys(allTotals)) {
+    const users = col(share, `${s}: users`)
+    for (const scope of SCOPES.slice(1)) {
+      expect(num(share.rows.find((r) => r[0] === scope)![users]), `${scope} ${s} share-by-site users`).toBe(seasonTotals(before[`${scope} A6`])[s])
+    }
+    const allRow = share.rows.find((r) => r[0] === 'All sites')!
+    expect(num(allRow[users])).toBe(allTotals[s])
+    expect(allRow[col(share, `${s}: share`)]).toBe('100.0%')
+  }
 
   /* ---- Spreadsheet (.xlsx) ---- */
   await page.locator('#report').getByRole('button', { name: 'Spreadsheet (.xlsx)' }).click()

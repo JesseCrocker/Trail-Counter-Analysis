@@ -1,5 +1,5 @@
 /**
- * Types shared by the pure chart builders (A1–A8, SPEC §6.2). A builder turns analysis data + a theme + a frame into
+ * Types shared by the pure chart builders (A1–A8, SPEC §6.2; A10, SPEC §6.3). A builder turns analysis data + a theme + a frame into
  * a ChartModel: the ECharts option plus everything the card and the exports show around it (title, definition,
  * legend, notes, empty state). Builders never touch the DOM, so they are unit-tested directly and reused by the
  * offscreen exports (src/charts/exportChart.ts) and the charts zip (src/charts/chartsZip.ts).
@@ -8,15 +8,27 @@ import type { EChartsOption } from '../echarts'
 import type { ChartTheme } from '../theme'
 import type { AnalysisResult, ScopeAnalysis, SeasonSel } from '../../lib/types'
 
-export type ChartId = 'A1' | 'A2' | 'A3' | 'A4' | 'A5' | 'A6' | 'A7' | 'A8'
+export type ChartId = 'A1' | 'A2' | 'A3' | 'A4' | 'A5' | 'A6' | 'A7' | 'A8' | 'A10'
 
-export const CHART_IDS: readonly ChartId[] = ['A1', 'A2', 'A3', 'A4', 'A5', 'A6', 'A7', 'A8']
+/** Report order (cards, charts zip numbering). A10 is last so the other charts keep their zip numbers. */
+export const CHART_IDS: readonly ChartId[] = ['A1', 'A2', 'A3', 'A4', 'A5', 'A6', 'A7', 'A8', 'A10']
 
 /** Charts that follow the season filter ("All seasons combined" or one season). */
 export const SEASON_FILTERED: readonly ChartId[] = ['A1', 'A2', 'A8']
 
 /** Charts with a Total / Avg per complete day toggle. */
-export const METRIC_CHARTS: readonly ChartId[] = ['A4', 'A5']
+export const METRIC_CHARTS: readonly ChartId[] = ['A4', 'A5', 'A10']
+
+/** Charts shown only on the All-sites scope (they compare the sites in it). */
+export const ALL_SITES_ONLY: readonly ChartId[] = ['A10']
+
+/** Charts whose layout depends on the width they are drawn at (the card passes its width in the frame). */
+export const WIDTH_AWARE: readonly ChartId[] = ['A10']
+
+/** Whether a chart belongs on a scope's report (cards, charts zip). */
+export function chartApplies(id: ChartId, scope: { isAll: boolean }): boolean {
+  return !ALL_SITES_ONLY.includes(id) || scope.isAll
+}
 
 export type Metric = 'total' | 'avg'
 
@@ -25,7 +37,7 @@ export interface ChartInput {
   scope: ScopeAnalysis
   /** "all" or a season key (A1, A2, A8 only). */
   season: SeasonSel
-  /** Total or average per complete day (A4, A5 only). */
+  /** Total or average per complete day (A4, A5, A10 only). */
   metric: Metric
   theme: ChartTheme
 }
@@ -44,6 +56,13 @@ export interface Frame {
   bottom: number
   /** Left / right padding (px). */
   side: number
+  /**
+   * Full drawing width in CSS px, when known (WIDTH_AWARE charts lay out to it: the card's measured width on screen,
+   * the image width in an export). Others ignore it.
+   */
+  width?: number
+  /** Full drawing height in CSS px (exports only; on screen a chart picks its own height). */
+  height?: number
 }
 
 export const SCREEN_FRAME: Frame = { export: false, font: 12, top: 0, bottom: 0, side: 0 }
