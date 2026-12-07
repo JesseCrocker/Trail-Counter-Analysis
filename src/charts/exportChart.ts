@@ -115,12 +115,16 @@ export function exclusionsForScope(config: ProjectConfig, scope: Pick<ScopeAnaly
   })
 }
 
-/** Season windows a chart shows: the selected season (A1, A2, A8), else every season of the scope it draws. */
+/**
+ * Season windows a chart shows: the selected season (A1, A2, A8); every season for A10, whose "all seasons combined"
+ * pie counts them all; else the seasons of the scope it draws (the most recent 8).
+ */
 export function chartWindows(spec: Pick<ExportSpec, 'id' | 'season'>, ctx: Pick<ExportContext, 'analysis' | 'scope'>): DayWindow[] {
   const seasons = scopeSeasons(ctx.analysis, ctx.scope)
   if (SEASON_FILTERED.includes(spec.id)) {
     return (spec.season === 'all' ? seasons : seasons.filter((s) => String(s.key) === spec.season)).map((s) => s.info)
   }
+  if (spec.id === 'A10') return seasons.map((s) => s.info)
   return capSeasons(seasons).shown.map((s) => s.info)
 }
 
@@ -142,13 +146,15 @@ export function dataRangeNote(spec: ExportSpec, ctx: Pick<ExportContext, 'analys
   }
   if (scope.firstDay === null || scope.lastDay === null) return null
   const rows = scope.seasonTotals
-  let w = 0
-  let cov = 0
+  // Pooled like a season's coverage (SPEC §6.3): covered site-hours ÷ Σ (active sites × hours in the season). For a
+  // site that is its covered hours ÷ all hours; for All sites it matches the A10 table's combined coverage.
+  let covered = 0
+  let siteHours = 0
   for (const r of rows) {
-    w += r.daysInWindow
-    cov += r.coverage * r.daysInWindow
+    covered += r.hoursCovered
+    siteHours += (r.sitesActive ?? 1) * 24 * r.daysInWindow
   }
-  const pct = w > 0 ? cov / w : 0
+  const pct = siteHours > 0 ? covered / siteHours : 0
   const range = `${formatDateHuman(scope.firstDay)} – ${formatDateHuman(scope.lastDay)}`
   return rows.length === 1
     ? `Data ${range} (${formatPct(pct)} of ${noun})`
@@ -252,7 +258,7 @@ export function buildExportOption(spec: ExportSpec, ctx: ExportContext): ExportB
   const legendH = legendHeight(probe.legend, FONT, innerW)
   const top = legendTop + legendH + (legendH ? 18 : 6)
   const bottom = lines.length * FOOT_LINE + 52
-  const frame: Frame = { export: true, font: FONT, top, bottom, side: SIDE }
+  const frame: Frame = { export: true, font: FONT, top, bottom, side: SIDE, width: EXPORT_WIDTH, height: EXPORT_HEIGHT }
   const model = buildChart(spec.id, input, frame)
   const legend = legendGraphic(model.legend, theme, FONT, SIDE, legendTop, innerW)
   const footTop = EXPORT_HEIGHT - 24 - lines.length * FOOT_LINE

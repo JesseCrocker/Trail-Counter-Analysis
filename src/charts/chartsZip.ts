@@ -1,7 +1,9 @@
 /**
  * "All charts (.zip)" (SPEC §8.1): every chart of the chosen scope(s) as a PNG, rendered one at a time with progress
  * and Cancel. A1, A2 and A8 come twice (all seasons combined + the most recent season); the others once (totals).
- * Organised as `<scope>/<NN>-<analysis>[-<season>].png`; empty charts are skipped and listed in README.txt.
+ * A10 (share of users by site) is in the All-sites folder only. Organised as `<scope>/<NN>-<analysis>[-<season>].png`,
+ * where NN is the chart's place in the report order, so a chart has the same number in every folder; empty charts are
+ * skipped and listed in README.txt.
  */
 import { zipSync, strToU8, type Zippable } from 'fflate'
 import { describeWindow } from '../lib/season'
@@ -13,7 +15,7 @@ import { buildExportOption, dataUrlToBytes, EXPORT_HEIGHT, EXPORT_WIDTH, fileSea
 import { buildChart } from './options/index'
 import { latestSeasonKey, seasonSelText, scopeSeasons } from './options/seasons'
 import { chartExportTitle } from './options/text'
-import { CHART_IDS, SEASON_FILTERED } from './options/types'
+import { CHART_IDS, chartApplies, SEASON_FILTERED } from './options/types'
 import { CHART_THEMES } from './theme'
 
 export interface ChartsZipJob {
@@ -48,6 +50,7 @@ export function planChartsZip(analysis: AnalysisResult, scopes: ScopeAnalysis[])
     usedFolders.add(folder)
     const seasons = scopeSeasons(analysis, scope)
     CHART_IDS.forEach((id, idx) => {
+      if (!chartApplies(id, scope)) return
       const nn = String(idx + 1).padStart(2, '0')
       const sels = ['all']
       if (SEASON_FILTERED.includes(id)) {

@@ -1,5 +1,5 @@
 /**
- * Chart registry: build any report chart (A1–A8) as a ChartModel. Pure — used by the on-screen cards, the PNG/SVG
+ * Chart registry: build any report chart (A1–A8, A10) as a ChartModel. Pure — used by the on-screen cards, the PNG/SVG
  * exports and the charts zip.
  */
 import { buildDaily } from './daily'
@@ -9,6 +9,7 @@ import { buildHourOfDay } from './hourOfDay'
 import { buildMonthly } from './monthly'
 import { buildSeasonChange } from './seasonChange'
 import { buildSeasonTotals } from './seasonTotals'
+import { buildSiteShare } from './siteShare'
 import { SCREEN_FRAME, type ChartId, type ChartInput, type ChartModel, type Frame } from './types'
 import { buildWeekly } from './weekly'
 
@@ -21,6 +22,7 @@ const BUILDERS: Record<ChartId, (input: ChartInput, frame: Frame) => ChartModel>
   A6: buildSeasonTotals,
   A7: buildSeasonChange,
   A8: buildHeatmap,
+  A10: buildSiteShare,
 }
 
 export function buildChart(id: ChartId, input: ChartInput, frame: Frame = SCREEN_FRAME): ChartModel {

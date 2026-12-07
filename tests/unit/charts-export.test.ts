@@ -20,7 +20,10 @@ import {
   renderSvgString,
   type ExportContext,
 } from '../../src/charts/exportChart'
+import { scopeSeasons } from '../../src/charts/options/seasons'
+import { buildTable, type TableData } from '../../src/charts/tableData'
 import { CHART_THEMES } from '../../src/charts/theme'
+import { formatPct } from '../../src/lib/format'
 import { HOURLY_DEFAULT_LIMIT, HOURLY_MAX_ROWS } from '../../src/lib/export/report'
 import { HOURLY_DEFAULT_ROWS, HOURLY_MAX_SHEET_ROWS } from '../../src/ui/report/reportLogic'
 import { analyze } from '../../src/lib/analyze'
@@ -55,6 +58,8 @@ beforeAll(async () => {
 })
 
 const ctx = (scopeIndex: number): ExportContext => ({ config, analysis, scope: analysis.scopes[scopeIndex], generatedAt: GENERATED })
+const scopeSeasonsOf = (scopeIndex: number) => scopeSeasons(analysis, analysis.scopes[scopeIndex])
+const col = (t: TableData, label: string) => t.columns.findIndex((c) => c.label === label)
 
 describe('export header and footnote', () => {
   it('header: project · scope · season(s) and window', () => {
@@ -130,6 +135,28 @@ describe('export header and footnote', () => {
     expect(dataRangeNote({ id: 'A1', season: key, metric: 'total' }, { analysis, scope })).toBe('Data Nov 1, 2022 – May 31, 2023 (99% of season)')
   })
 
+  it('pools the coverage of several seasons like a season’s own: covered site-hours ÷ (active sites × hours)', () => {
+    for (const scope of analysis.scopes.slice(0, 2)) {
+      let covered = 0
+      let siteHours = 0
+      for (const r of scope.seasonTotals) {
+        covered += r.hoursCovered
+        siteHours += (r.sitesActive ?? 1) * 24 * r.daysInWindow
+      }
+      const note = dataRangeNote({ id: 'A6', season: 'all', metric: 'total' }, { analysis, scope })!
+      expect(note).toContain(`(${formatPct(covered / siteHours)} of 3 seasons)`)
+    }
+    // For All sites this is the A10 table's combined coverage, so the image and its CSV agree.
+    const all = analysis.scopes[0]
+    const a10 = buildTable('A10', { analysis, scope: all, season: 'all', metric: 'total' })
+    const combined = a10.rows[a10.rows.length - 1][col(a10, 'All seasons combined: coverage')] as number
+    expect(dataRangeNote({ id: 'A10', season: 'all', metric: 'total' }, { analysis, scope: all })).toContain(`(${formatPct(combined)} of 3 seasons)`)
+  })
+
+  it('counts every season for A10, whose combined pie covers them all', () => {
+    expect(chartWindows({ id: 'A10', season: 'all' }, ctx(0))).toEqual(scopeSeasonsOf(0).map((s) => s.info))
+  })
+
   it('wraps and caps footnote lines', () => {
     const lines = footnoteLines(['a', 'b', 'x'.repeat(10) + ' ' + 'long words '.repeat(30), ...Array.from({ length: 20 }, (_, i) => 'n'.repeat(70) + i)])
     expect(lines[0]).toBe('a · b')
@@ -179,13 +206,25 @@ describe('export option', () => {
     const key = String(analysis.scopes[0].seasonKeys[2])
     expect(chartExportFileName({ id: 'A8', season: key, metric: 'total' }, c, 'svg')).toBe('trail-counts_all-sites_users-by-hour-and-weekday_2024-25.svg')
     expect(chartExportFileName({ id: 'A4', season: 'all', metric: 'avg' }, c, 'csv')).toBe('trail-counts_all-sites_users-per-week-average-per-complete-day.csv')
+    expect(chartExportFileName({ id: 'A10', season: 'all', metric: 'total' }, c, 'png')).toBe('trail-counts_all-sites_share-of-users-by-site.png')
+    expect(chartExportFileName({ id: 'A10', season: 'all', metric: 'avg' }, c, 'svg')).toBe('trail-counts_all-sites_share-of-users-by-site-average-per-complete-day.svg')
+  })
+
+  it('draws A10 with its per-pie lists and an export header naming the measure', () => {
+    const built = buildExportOption({ id: 'A10', season: 'all', metric: 'avg' }, ctx(0))!
+    expect(built.header.title).toBe('Share of users by site (average per complete day)')
+    const o = built.option as Record<string, unknown>
+    expect((o.series as unknown[]).length).toBe(4)
+    expect((o.legend as unknown[]).length).toBe(4)
+    expect(renderSvgString(built.option)).toMatch(/^<svg/)
+    expect(buildExportOption({ id: 'A10', season: 'all', metric: 'total' }, ctx(1))).toBeNull()
   })
 })
 
 describe('charts zip', () => {
   it('plans A1, A2, A8 twice (all seasons + most recent) and the others once, in scope folders', () => {
     const jobs = planChartsZip(analysis, [analysis.scopes[0]])
-    expect(jobs.length).toBe(11)
+    expect(jobs.length).toBe(12)
     expect(jobs.map((j) => j.path)).toEqual([
       'all-sites/01-users-per-hour-of-day-all-seasons.png',
       'all-sites/01-users-per-hour-of-day-2024-25.png',
@@ -198,7 +237,13 @@ describe('charts zip', () => {
       'all-sites/07-season-to-season-change.png',
       'all-sites/08-users-by-hour-and-weekday-all-seasons.png',
       'all-sites/08-users-by-hour-and-weekday-2024-25.png',
+      'all-sites/09-share-of-users-by-site.png',
     ])
+    // A10 compares sites, so a site's folder has no share chart; every other chart keeps its number.
+    const site = planChartsZip(analysis, [analysis.scopes[1]]).map((j) => j.path)
+    expect(site.some((p) => p.includes('share-of-users'))).toBe(false)
+    expect(site.length).toBe(11)
+    expect(site[site.length - 1]).toMatch(/\/08-users-by-hour-and-weekday-2024-25\.png$/)
   })
 
   it('renders one chart at a time into a zip, skips empty charts and lists everything in README.txt', async () => {

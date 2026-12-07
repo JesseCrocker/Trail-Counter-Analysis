@@ -6,6 +6,8 @@
  *                            exclusions, methodology (SPEC §5–6 in plain language), hourly-data note, disclaimer.
  *   Season totals            wide: one row per scope, per season Total | Coverage | Status (| Change, like-for-like),
  *                            then a site × season coverage block.
+ *   Share by site            wide (A10): one row per site in the All-sites totals, for all seasons combined and each
+ *                            season: Users | Share | Coverage, then Average per complete day | Share | Complete days.
  *   Monthly / Weekly         wide: one block per scope (bold scope title row, header row, rows in season order, one
  *                            column per season, Notes column with partial markers), blank row between blocks.
  *   Day of week / Hour of day  wide, like Monthly but with an "All seasons" column first; estimated markers.
@@ -26,6 +28,7 @@
 import { exclusionRangeMs, removedSitesOf, siteOf, siteSettings } from '../config'
 import { formatPct, formatTotal, pctDecimals } from '../format'
 import { rangeWhere, siteSeasonDays, siteSeasons, sitesWithSeasons, type MissingKind } from '../missing'
+import { siteShares, type SiteSharePeriod } from '../siteShare'
 import { describeWindow, seasonWindow } from '../season'
 import { formatDateHuman, formatDateTime, formatMonthDay, localDateOfStamp, MONTH_LONG, MONTH_SHORT, parseIsoLocal, parts, WEEKDAY_LONG, weekdayMon0 } from '../time'
 import {
@@ -483,6 +486,65 @@ function seasonTotalsSheet(c: Ctx): SheetSpec {
     }
   }
   return { name: `${c.noun} totals`, rows, header: false, widths }
+}
+
+/** A10 (SPEC §6.3): how the All-sites figures split between the sites in them, combined and per season. */
+function siteShareSheet(c: Ctx): SheetSpec {
+  const name = 'Share by site'
+  const rows: CellInput[][] = []
+  rows.push([b('Share of users by site')])
+  rows.push([`Each site's share of the All-sites figures, for all ${c.nounLower}s combined and for each ${c.nounLower}. Only the sites included in the All-sites totals are listed.`])
+  rows.push(['Counts are counter passes (÷2 for halved sites). A person passing several counters, or doing laps, is counted each time.'])
+  rows.push([])
+  const all = c.analysis.scopes.find((x) => x.isAll)
+  if (!all || all.sites.length === 0) {
+    rows.push(['No sites are included in the All-sites totals.'])
+    return { name, rows, header: false, widths: [60] }
+  }
+  const shares = siteShares(c.analysis, all)
+  const titleOf = (p: SiteSharePeriod) =>
+    p.seasonKey === null ? `All ${c.nounLower}s combined` : seasonHeading(p.label ?? c.labelOf(p.seasonKey), totalsRow(all, p.seasonKey))
+  const widths = [widthFor(shares.sites, 14, 40)]
+  for (let i = 0; i < shares.periods.length; i++) widths.push(16, 10, 13)
+
+  const block = (title: string, heads: [string, string, string], cells: (p: SiteSharePeriod, i: number) => CellInput[], whole: [string, (p: SiteSharePeriod) => CellInput[]]) => {
+    rows.push([b(title)])
+    const h1: CellInput[] = [b('Site')]
+    const h2: CellInput[] = [b(null)]
+    for (const p of shares.periods) {
+      h1.push(b(titleOf(p)), b(null), b(null))
+      h2.push(...heads.map(b))
+    }
+    rows.push(h1, h2)
+    shares.sites.forEach((site, i) => rows.push([site, ...shares.periods.flatMap((p) => cells(p, i))]))
+    rows.push([whole[0], ...shares.periods.flatMap(whole[1])])
+    rows.push([])
+  }
+  block(
+    'Total users',
+    ['Users', 'Share', 'Coverage'],
+    (p, i) => {
+      const x = p.cells[i]
+      return x ? [int(x.total), covPct(x.totalShare), covPct(x.coverage)] : [null, null, null]
+    },
+    ['All sites', (p) => [int(p.total), p.total > 0 ? covPct(1) : null, covPct(p.coverage)]],
+  )
+  block(
+    'Average users per complete day',
+    ['Average per complete day', 'Share', 'Complete days'],
+    (p, i) => {
+      const x = p.cells[i]
+      return x && x.avg !== null ? [dec(x.avg), covPct(x.avgShare), int(x.completeDays)] : [null, null, x ? int(x.completeDays) : null]
+    },
+    ['Site averages added together', (p) => [dec(p.avgSum), p.avgSum !== null && p.avgSum > 0 ? covPct(1) : null, null]],
+  )
+  rows.push([`Share of total users = the site's users ÷ the All-sites total. Coverage = the site's recorded hours ÷ all hours in the ${c.nounLower}; for all ${c.nounLower}s combined, ÷ all hours of every ${c.nounLower}, so a site that started later has lower coverage. The All sites row counts each site only in the ${c.nounLower}s it recorded, as in the ${c.noun} totals sheet.`])
+  rows.push(['When coverage differs between sites, their totals are not like-for-like: a site with fewer hours recorded has a smaller share. The average per complete day compares the sites on days with full data.'])
+  rows.push([`Share of the average = the site's average users per complete day ÷ the site averages added together. All ${c.nounLower}s combined: the average over all of the site's complete days. Blank where a site has no complete day.`])
+  const included = new Set(all.sites)
+  const outside = c.analysis.scopes.filter((x) => !x.isAll && x.seasonKeys.length > 0 && !included.has(x.scope)).map((x) => x.label)
+  if (outside.length > 0) rows.push([`Not in the All-sites totals, so not listed: ${listNames(outside)}.`])
+  return { name, rows, header: false, widths }
 }
 
 interface Block {
@@ -1275,6 +1337,7 @@ export function buildReportWorkbook(analysis: AnalysisResult, data: ProcessedDat
   const sheets: SheetSpec[] = [
     aboutSheet(c, opts, hourlyRows, includeHourly),
     seasonTotalsSheet(c),
+    siteShareSheet(c),
     monthlySheet(c),
     weeklySheet(c),
     dayOfWeekSheet(c),

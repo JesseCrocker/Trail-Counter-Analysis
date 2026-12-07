@@ -214,6 +214,7 @@ describe('report workbook: package and sheets', () => {
     expect(wb.sheets.map((s) => s.name)).toEqual([
       'About',
       'Season totals',
+      'Share by site',
       'Monthly',
       'Weekly',
       'Day of week',
@@ -386,6 +387,42 @@ describe('report workbook: values', () => {
       all.seasonChange[0].lflChangePct,
     ])
     expect(rows[5][7].s).toBe(STYLE.percent1)
+  })
+
+  it('splits the All-sites totals between the sites in Share by site (A10)', async () => {
+    const config = winter()
+    const { wb, engine } = await workbookFor(config, false)
+    const snap = await engine.compute(config)
+    const all = snap.analysis.scopes[0]
+    const rows = wb.sheet('Share by site').rows
+    const head = rows.findIndex((r) => val(r, 0) === 'Site')
+    expect(texts(rows[head]).slice(0, 8)).toEqual(['Site', 'All seasons combined', null, null, '2022–23', null, null, '2023–24'])
+    expect(texts(rows[head + 1]).slice(1, 4)).toEqual(['Users', 'Share', 'Coverage'])
+    // Combined users per site from the independent reader: every hour in Nov–May (no exclusions, no halving).
+    const inWinter = (t: number) => {
+      const m = new Date(t).getUTCMonth() + 1
+      return m >= 11 || m <= 5
+    }
+    const grand = refSum((h) => all.sites.includes(h.name) && inWinter(h.start))
+    all.sites.forEach((site, i) => {
+      const r = rows[head + 2 + i]
+      const users = refSum((h) => h.name === site && inWinter(h.start))
+      expect(val(r, 0)).toBe(site)
+      expect(val(r, 1)).toBe(users)
+      expect(val(r, 2) as number).toBeCloseTo(users / grand, 12)
+      expect(r[1].s).toBe(STYLE.integer)
+    })
+    const total = rows[head + 2 + all.sites.length]
+    expect(texts(total).slice(0, 3)).toEqual(['All sites', grand, 1])
+    // Each season's users per site are the site's own season totals.
+    const nordic = snap.analysis.scopes.find((s) => s.scope === 'Nordic Loop')!
+    const iNordic = all.sites.indexOf('Nordic Loop')
+    expect(val(rows[head + 2 + iNordic], 4)).toBe(nordic.seasonTotals[0].total)
+    // The averages block follows, with the sum of the site averages as its whole.
+    const avgHead = rows.findIndex((r) => val(r, 0) === 'Average users per complete day')
+    expect(avgHead).toBeGreaterThan(head)
+    expect(texts(rows[avgHead + 2]).slice(1, 4)).toEqual(['Average per complete day', 'Share', 'Complete days'])
+    expect(val(rows[avgHead + 3 + all.sites.length], 0)).toBe('Site averages added together')
   })
 
   it('marks estimated All-sites averages', async () => {
@@ -613,7 +650,7 @@ describe('report workbook: hourly data and edge cases', () => {
     const engine = new Engine()
     await engine.compute(defaultConfig())
     const wb = readWorkbook(await engine.buildWorkbook({ includeHourly: true, generatedAt: GENERATED_AT }))
-    expect(wb.sheets).toHaveLength(18)
+    expect(wb.sheets).toHaveLength(19)
     expect(val(wb.sheet('About').rows.find((r) => val(r, 0) === 'Data in the files'), 1)).toBe('No data')
     expect(records(wb.sheet('Data – Year totals'))).toEqual([])
     expect(records(wb.sheet('Missing days'))).toEqual([])

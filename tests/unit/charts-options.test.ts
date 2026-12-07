@@ -12,7 +12,7 @@ import { niceMax } from '../../src/charts/options/heatmap'
 import { changeAxisRange, lflState, type AxisNeed } from '../../src/charts/options/seasonChange'
 import { capSeasons, MAX_CHART_SEASONS, scopeSeasons, seasonDisplay } from '../../src/charts/options/seasons'
 import { weekSlots, weeklyLines } from '../../src/charts/options/weekly'
-import { CHART_IDS, SCREEN_FRAME, type ChartId, type ChartInput, type Frame } from '../../src/charts/options/types'
+import { CHART_IDS, chartApplies, SCREEN_FRAME, type ChartId, type ChartInput, type Frame } from '../../src/charts/options/types'
 import { CHART_THEMES, seasonColor } from '../../src/charts/theme'
 import { analyze, LFL_MIN_FULL_DAYS } from '../../src/lib/analyze'
 import { defaultConfig, SEASON_PRESETS, setSeason } from '../../src/lib/config'
@@ -169,8 +169,8 @@ describe('every chart of the synthetic sample', () => {
               if (s.type === 'line') expect((s.lineStyle as Obj).width).toBe(2)
             }
             // Grid and axis rules are solid hairlines.
-            const y = o.yAxis as Obj
-            if (y.type === 'value') expect((y.splitLine as Obj).lineStyle).toMatchObject({ width: 1, type: 'solid', color: light.grid })
+            const y = o.yAxis as Obj | undefined
+            if (y?.type === 'value') expect((y.splitLine as Obj).lineStyle).toMatchObject({ width: 1, type: 'solid', color: light.grid })
           }
         }
       }
@@ -683,9 +683,12 @@ describe('specific empty states', () => {
     expect(buildChart('A8', input(a, daily)).empty?.title).toBe('Hour-of-day needs hourly data')
 
     const none = fakeScope([])
-    for (const id of CHART_IDS) {
+    for (const id of CHART_IDS.filter((x) => chartApplies(x, none))) {
       expect(buildChart(id, input(fakeAnalysis([], WINTER, [none]), none)).empty?.title).toBe('All data for this site is excluded or outside the season')
     }
+    // A10 belongs to the All-sites tab; built for a site anyway, it says so instead of drawing.
+    expect(chartApplies('A10', none)).toBe(false)
+    expect(buildChart('A10', input(fakeAnalysis([], WINTER, [none]), none)).empty?.title).toBe('Shown on the All sites tab')
     const allNone = fakeScope([], { isAll: true, sites: [] })
     expect(buildChart('A3', input(a, allNone)).empty?.title).toBe('No sites are included in the All-sites totals')
 

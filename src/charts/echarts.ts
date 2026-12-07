@@ -2,7 +2,7 @@
  * Tree-shaken ECharts registration. Import `echarts` from here (never from 'echarts' directly)
  * so the bundle only contains what we use.
  */
-import { BarChart, HeatmapChart, LineChart, ScatterChart } from 'echarts/charts'
+import { BarChart, HeatmapChart, LineChart, PieChart, ScatterChart } from 'echarts/charts'
 import {
   AriaComponent,
   BrushComponent,
@@ -25,6 +25,7 @@ echarts.use([
   BarChart,
   LineChart,
   HeatmapChart,
+  PieChart,
   ScatterChart,
   AriaComponent,
   BrushComponent,

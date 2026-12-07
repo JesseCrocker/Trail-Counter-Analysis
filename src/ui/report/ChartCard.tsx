@@ -6,7 +6,7 @@ import { useId, useMemo, useState } from 'react'
 import { EChart } from '../../charts/EChart'
 import { chartExportFileName, exportChartFile, type ExportContext } from '../../charts/exportChart'
 import { buildChart } from '../../charts/options/index'
-import { METRIC_CHARTS, SEASON_FILTERED, type ChartId, type Metric } from '../../charts/options/types'
+import { METRIC_CHARTS, SCREEN_FRAME, SEASON_FILTERED, WIDTH_AWARE, type ChartId, type Metric } from '../../charts/options/types'
 import { buildTable, tableToCsv } from '../../charts/tableData'
 import type { ChartTheme } from '../../charts/theme'
 import type { AnalysisResult, ScopeAnalysis, SeasonSel } from '../../lib/types'
@@ -15,8 +15,9 @@ import { Icon } from '../icons'
 import { Button, EmptyState, Segmented } from '../primitives'
 import { ChartLegend, ColorScaleLegend } from './ChartLegend'
 import { ChartTable } from './ChartTable'
+import { useElementWidth } from './useMediaQuery'
 
-const WIDE: readonly ChartId[] = ['A3', 'A4', 'A5', 'A8']
+const WIDE: readonly ChartId[] = ['A3', 'A4', 'A5', 'A8', 'A10']
 
 const METRIC_OPTIONS: { value: Metric; label: string }[] = [
   { value: 'total', label: 'Total' },
@@ -46,8 +47,15 @@ export function ChartCard({
   const titleId = useId()
   const seasonFiltered = SEASON_FILTERED.includes(id)
   const sel = seasonFiltered ? season : 'all'
+  // Charts that lay out to their width (A10's grid of pies) get the body's measured width in the frame.
+  const widthAware = WIDTH_AWARE.includes(id)
+  const [bodyRef, bodyWidth] = useElementWidth<HTMLDivElement>(widthAware)
+  const width = widthAware ? bodyWidth : null
 
-  const model = useMemo(() => buildChart(id, { analysis, scope, season: sel, metric, theme }), [id, analysis, scope, sel, metric, theme])
+  const model = useMemo(
+    () => buildChart(id, { analysis, scope, season: sel, metric, theme }, width === null ? SCREEN_FRAME : { ...SCREEN_FRAME, width }),
+    [id, analysis, scope, sel, metric, theme, width],
+  )
   const table = useMemo(() => buildTable(id, { analysis, scope, season: sel, metric }), [id, analysis, scope, sel, metric])
 
   const spec = { id, season: sel, metric }
@@ -115,7 +123,7 @@ export function ChartCard({
       {view === 'chart' ? (
         <>
           {!empty && <ChartLegend items={model.legend} />}
-          <div className="chart-card-body">
+          <div className="chart-card-body" ref={bodyRef}>
             {empty || !model.option ? (
               <EmptyState title={model.empty?.title ?? 'Nothing to show'}>{model.empty?.body}</EmptyState>
             ) : (

@@ -1,11 +1,11 @@
 /**
  * Report (SPEC §6–§8.1): header with Spreadsheet (.xlsx) / All charts (.zip) / Save project; scope tabs (All sites
- * first); coverage summary and notes; the season filter for the hour and weekday charts; chart cards A1–A8, each with
- * a table view and PNG / SVG / CSV downloads. While the engine recomputes, the charts stay visible under an
+ * first); coverage summary and notes; the season filter for the hour and weekday charts; chart cards A1–A8 (and A10,
+ * share of users by site, on the All-sites tab), each with a table view and PNG / SVG / CSV downloads. While the engine recomputes, the charts stay visible under an
  * "Updating…" overlay.
  */
 import { useCallback, useId, useState } from 'react'
-import { CHART_IDS } from '../../charts/options/types'
+import { CHART_IDS, chartApplies } from '../../charts/options/types'
 import { effectiveSeasonSel, scopeSeasons, seasonFilterOptions } from '../../charts/options/seasons'
 import { CHART_THEMES, useResolvedTheme } from '../../charts/theme'
 import type { Snapshot } from '../../engine/protocol'
@@ -111,7 +111,7 @@ function ReportBody({ snapshot }: { snapshot: Snapshot }) {
                   <span>Updating…</span>
                 </div>
               )}
-              {CHART_IDS.map((id) => (
+              {CHART_IDS.filter((id) => chartApplies(id, scope)).map((id) => (
                 <ChartCard
                   key={id}
                   id={id}

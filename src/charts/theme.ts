@@ -17,6 +17,11 @@ export interface ChartTheme {
   /** Categorical slots 0..7 (season colour slot = seasonKey mod 8). */
   series: string[]
   /**
+   * De-emphasis grey for a folded "Other" part (A10). Validated next to its neighbours in a pie, slots 4 and 0 (CVD
+   * ΔE 15.1 light / 12.0 dark, normal-vision ΔE ≥ 18).
+   */
+  other: string
+  /**
    * Sequential ramp, near-zero first. Near zero recedes toward the surface and the busiest end stands furthest from it,
    * so "quiet" looks like empty background in both modes: darker means busier in light mode, brighter in dark mode.
    */
@@ -41,6 +46,7 @@ export const CHART_THEMES: Record<ResolvedTheme, ChartTheme> = {
     grid: '#e7e7e7',
     axis: '#c2c2c2',
     series: ['#257de0', '#f47230', '#00b894', '#f2a600', '#ee7fac', '#008a17', '#6a4ce2', '#ec4647'],
+    other: '#6b6b6b',
     sequential: ['#cce3fd', '#9dc8f7', '#6aabf1', '#338ced', '#2370cd', '#1757ac', '#0e3d7e'],
     divergingNeg: '#ec4647',
     divergingMid: '#efefef',
@@ -57,6 +63,7 @@ export const CHART_THEMES: Record<ResolvedTheme, ChartTheme> = {
     grid: '#303030',
     axis: '#474747',
     series: ['#338ced', '#e76624', '#00a888', '#d28e05', '#e24d8b', '#0aac23', '#9887ef', '#eb6263'],
+    other: '#b4b4b4',
     // The light ramp mirrored for the dark surface, matching its contrast with its own surface at both ends (near zero
     // 1.32:1 here vs 1.31:1 in light, busiest 10.1:1 vs 10.6:1) with even OKLCH lightness steps (0.31 → 0.82). The first
     // two steps are greyer blues between the surface and the ramp's 600 step: starting at the saturated 700 navy made
