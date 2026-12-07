@@ -1,0 +1,156 @@
+/*
+ * Design tokens. Chart palette is the validated reference palette (categorical
+ * order is the CVD-safety mechanism — do not reorder). Dark values are their own
+ * selected steps, not an automatic flip.
+ */
+:root {
+  color-scheme: light;
+  --font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+
+  --page: #f9f9f9;
+  --surface-1: #ffffff;
+  --surface-2: #f3f3f3;
+  --text-primary: #191919;
+  --text-secondary: #666666;
+  --text-on-accent: #ffffff;
+  --border: rgba(11, 11, 11, 0.12);
+  --border-strong: rgba(11, 11, 11, 0.24);
+  --grid: #e7e7e7;
+  --axis: #c2c2c2;
+  --accent: #1b64be;
+  --accent-hover: #1757ac;
+  /* Fill behind white text (primary buttons, selected segments): keeps text at >= 4.5:1. */
+  --accent-fill: #1b64be;
+  --accent-fill-hover: #1757ac;
+  --accent-wash: #cce3fd;
+  --focus-ring: #257de0;
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.06), 0 2px 8px rgba(0, 0, 0, 0.04);
+
+  --series-1: #257de0;
+  --series-2: #f47230;
+  --series-3: #00b894;
+  --series-4: #f2a600;
+  --series-5: #ee7fac;
+  --series-6: #008a17;
+  --series-7: #6a4ce2;
+  --series-8: #ec4647;
+
+  /* Sequential (blue, light -> dark) for heatmaps. */
+  --seq-100: #cce3fd;
+  --seq-250: #84b9f3;
+  --seq-400: #338ced;
+  --seq-550: #1b64be;
+  --seq-700: #0e3d7e;
+
+  /* Diverging poles + neutral midpoint. */
+  --div-neg: #ec4647;
+  --div-mid: #efefef;
+  --div-pos: #257de0;
+
+  /* Status (reserved, always paired with icon + label). */
+  --status-good: #0aac23;
+  --status-warning: #fbb315;
+  --status-serious: #f18a59;
+  --status-critical: #dc3c3d;
+  --status-good-text: #006c10;
+  --status-critical-text: #b42324;
+  --status-warning-bg: #fff6df;
+  --status-critical-bg: #fdeceb;
+  --status-info-bg: #eaf3fd;
+
+  --radius-sm: 4px;
+  --radius: 8px;
+  --radius-lg: 12px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    color-scheme: dark;
+    --page: #0b0b0b;
+    --surface-1: #191919;
+    --surface-2: #222222;
+    --text-primary: #efefef;
+    --text-secondary: #9c9c9c;
+    --border: rgba(255, 255, 255, 0.12);
+    --border-strong: rgba(255, 255, 255, 0.24);
+    --grid: #303030;
+    --axis: #474747;
+    --accent: #338ced;
+    --accent-hover: #519ced;
+    --accent-fill: #1b64be;
+    --accent-fill-hover: #1f6fd0;
+    --accent-wash: #0f4a96;
+    --focus-ring: #519ced;
+    --shadow: none;
+
+    --series-1: #338ced;
+    --series-2: #e76624;
+    --series-3: #00a888;
+    --series-4: #d28e05;
+    --series-5: #e24d8b;
+    --series-6: #0aac23;
+    --series-7: #9887ef;
+    --series-8: #eb6263;
+
+    --seq-100: #203046;
+    --seq-250: #1757ac;
+    --seq-400: #2370cd;
+    --seq-550: #519ced;
+    --seq-700: #9dc8f7;
+
+    --div-neg: #eb6263;
+    --div-mid: #383838;
+    --div-pos: #338ced;
+
+    --status-good-text: #53c556;
+    --status-critical-text: #f08a8b;
+    --status-warning-bg: #2e2510;
+    --status-critical-bg: #3a1616;
+    --status-info-bg: #102338;
+  }
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --page: #0b0b0b;
+  --surface-1: #191919;
+  --surface-2: #222222;
+  --text-primary: #efefef;
+  --text-secondary: #9c9c9c;
+  --border: rgba(255, 255, 255, 0.12);
+  --border-strong: rgba(255, 255, 255, 0.24);
+  --grid: #303030;
+  --axis: #474747;
+  --accent: #338ced;
+  --accent-hover: #519ced;
+  --accent-fill: #1b64be;
+  --accent-fill-hover: #1f6fd0;
+  --accent-wash: #0f4a96;
+  --focus-ring: #519ced;
+  --shadow: none;
+
+  --series-1: #338ced;
+  --series-2: #e76624;
+  --series-3: #00a888;
+  --series-4: #d28e05;
+  --series-5: #e24d8b;
+  --series-6: #0aac23;
+  --series-7: #9887ef;
+  --series-8: #eb6263;
+
+  --seq-100: #203046;
+  --seq-250: #1757ac;
+  --seq-400: #2370cd;
+  --seq-550: #519ced;
+  --seq-700: #9dc8f7;
+
+  --div-neg: #eb6263;
+  --div-mid: #383838;
+  --div-pos: #338ced;
+
+  --status-good-text: #53c556;
+  --status-critical-text: #f08a8b;
+  --status-warning-bg: #2e2510;
+  --status-critical-bg: #3a1616;
+  --status-info-bg: #102338;
+}

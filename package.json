@@ -1,0 +1,36 @@
+{
+  "name": "trail-counter-analysis",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Client-side analysis of trail counter data files: per-hour, day-of-week, daily, weekly, monthly and seasonal reports.",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -b && vite build",
+    "typecheck": "tsc -b",
+    "lint": "oxlint",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:e2e": "playwright test",
+    "preview": "vite preview",
+    "test:tz": "TZ=America/Denver vitest run && TZ=Pacific/Auckland vitest run"
+  },
+  "dependencies": {
+    "echarts": "^6.1.0",
+    "fflate": "^0.8.3",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.2",
+    "@types/node": "^26.6.11",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "oxlint": "^1.96.0",
+    "typescript": "~7.0.2",
+    "vite": "^8.4.1",
+    "vitest": "^5.1.2"
+  }
+}

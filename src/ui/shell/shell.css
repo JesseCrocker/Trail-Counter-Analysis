@@ -1,0 +1,510 @@
+/* App shell: top bar, notices, landing, restore dialog, footer. Tokens only. */
+
+.skip-link {
+  position: absolute;
+  left: 8px;
+  top: -48px;
+  z-index: 200;
+  padding: 8px 12px;
+  border-radius: var(--radius);
+  background: var(--surface-1);
+  color: var(--text-primary);
+  border: 1px solid var(--border-strong);
+  font-weight: 600;
+}
+
+.skip-link:focus {
+  top: 8px;
+}
+
+.app-main:focus {
+  outline: none;
+}
+
+/* ---------------------------------------------------------------- Top bar */
+
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: 50;
+  background: color-mix(in srgb, var(--surface-1) 92%, transparent);
+  backdrop-filter: saturate(1.4) blur(8px);
+  border-bottom: 1px solid var(--border);
+}
+
+.topbar-inner {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 8px 16px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 16px;
+}
+
+@media (min-width: 720px) {
+  .topbar-inner {
+    padding: 10px 24px;
+  }
+}
+
+.topbar-brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+}
+
+.topbar-mark-bg {
+  fill: var(--accent);
+}
+
+.topbar-mark-hills,
+.topbar-mark-trail {
+  fill: none;
+  stroke: var(--text-on-accent);
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.topbar-mark-trail {
+  stroke-dasharray: 2 2.4;
+}
+
+.topbar-app {
+  font-size: 15px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.topbar-project {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  min-width: 0;
+  flex: 1 1 240px;
+}
+
+.project-name {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.project-name-input {
+  min-width: 10ch;
+  max-width: 100%;
+  min-height: 34px;
+  padding: 4px 28px 4px 8px;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  background: transparent;
+  font-size: 15px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+}
+
+.project-name-input:hover {
+  border-color: var(--border);
+  background: var(--surface-1);
+}
+
+.project-name-input:focus {
+  border-color: var(--focus-ring);
+  background: var(--surface-1);
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 0;
+}
+
+.project-name-icon {
+  position: absolute;
+  right: 8px;
+  color: var(--text-secondary);
+  pointer-events: none;
+}
+
+.topbar-status {
+  font-size: 13px;
+  min-height: 1em;
+}
+
+.topbar-dirty,
+.topbar-saved {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  color: var(--text-secondary);
+}
+
+.topbar-dirty {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.topbar-dirty-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--status-warning);
+  box-shadow: 0 0 0 2px var(--status-warning-bg);
+}
+
+.topbar-saved {
+  color: var(--status-good-text);
+}
+
+.topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.theme-toggle {
+  display: inline-flex;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  overflow: hidden;
+  background: var(--surface-1);
+}
+
+.theme-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border: 0;
+  border-right: 1px solid var(--border);
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.theme-btn:last-child {
+  border-right: 0;
+}
+
+.theme-btn:hover {
+  background: var(--surface-2);
+  color: var(--text-primary);
+}
+
+.theme-btn.is-active {
+  background: var(--accent-wash);
+  color: var(--text-primary);
+}
+
+.theme-btn:focus-visible {
+  outline-offset: -2px;
+}
+
+/*
+ * Narrow screens: two rows — [brand … theme] then [project name, status … Save]. Only the second row stays pinned:
+ * the bar sticks at minus the first row (padding 8 + theme toggle 36), so the brand row scrolls away and the bar
+ * covers less of a phone screen; the 6px row gap stays as padding above the pinned row.
+ */
+@media (max-width: 560px) {
+  .topbar {
+    top: -44px;
+  }
+  .topbar-inner {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      'brand theme'
+      'project save';
+    gap: 6px 8px;
+  }
+  .topbar-actions {
+    display: contents;
+  }
+  .topbar-brand {
+    grid-area: brand;
+    min-width: 0;
+  }
+  .theme-toggle {
+    grid-area: theme;
+    justify-self: end;
+  }
+  .topbar-project {
+    grid-area: project;
+    gap: 0 8px;
+  }
+  .topbar-actions .btn {
+    grid-area: save;
+    align-self: start;
+  }
+  .topbar-app {
+    font-size: 14px;
+  }
+  .project-name-input {
+    padding-left: 4px;
+  }
+}
+
+@media (max-width: 400px) {
+  .topbar-actions .btn-md {
+    padding: 6px 10px;
+  }
+}
+
+/* ---------------------------------------------------------------- Notices */
+
+.notices {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.notice-body {
+  margin: 0;
+}
+
+.notice-details {
+  margin: 4px 0 0;
+  padding-left: 18px;
+}
+
+.notice-details li {
+  overflow-wrap: anywhere;
+}
+
+.notice-more {
+  background: none;
+  border: 0;
+  padding: 2px 0;
+  margin-top: 2px;
+  color: var(--accent);
+  font-size: 13px;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+/* ---------------------------------------------------------------- Landing */
+
+.landing {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  padding: 24px 16px;
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow);
+}
+
+@media (min-width: 720px) {
+  .landing {
+    padding: 36px 40px;
+    gap: 24px;
+  }
+}
+
+.landing-intro {
+  max-width: 62ch;
+}
+
+.landing-title {
+  font-size: 26px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  margin-bottom: 8px;
+}
+
+@media (max-width: 480px) {
+  .landing-title {
+    font-size: 22px;
+  }
+}
+
+.landing-lead {
+  margin: 0;
+  font-size: 16px;
+  color: var(--text-secondary);
+}
+
+.landing-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 8px;
+  counter-reset: none;
+}
+
+@media (min-width: 720px) {
+  .landing-steps {
+    grid-template-columns: repeat(3, 1fr);
+    gap: 12px;
+  }
+}
+
+.landing-step {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: var(--radius);
+  background: var(--surface-2);
+  font-weight: 500;
+  font-size: 14px;
+}
+
+.landing-step-num {
+  display: inline-grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--accent-wash);
+  color: var(--text-primary);
+  font-weight: 700;
+  font-size: 14px;
+  flex: none;
+}
+
+.landing-more {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 24px;
+}
+
+.landing-returning {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 15px;
+}
+
+.landing-returning .icon {
+  color: var(--accent);
+}
+
+.landing-sample {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+}
+
+.landing-sample-help {
+  font-size: 13px;
+  color: var(--text-secondary);
+  max-width: 34ch;
+}
+
+.landing-privacy {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+  font-size: 14px;
+  color: var(--text-secondary);
+}
+
+.landing-privacy .icon {
+  margin-top: 1px;
+}
+
+/* ---------------------------------------------------------------- Restore dialog */
+
+.restore {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.restore p {
+  margin: 0;
+}
+
+.restore-choices {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.restore-choice {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  width: 100%;
+  padding: 12px 14px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--surface-1);
+  text-align: left;
+  cursor: pointer;
+}
+
+.restore-choice:hover {
+  background: var(--surface-2);
+  border-color: var(--accent);
+}
+
+.restore-choice .icon {
+  color: var(--accent);
+  margin-top: 1px;
+}
+
+.restore-choice-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.restore-choice-title {
+  font-weight: 600;
+}
+
+.restore-choice-help {
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+/* ---------------------------------------------------------------- Footer */
+
+.app-footer {
+  border-top: 1px solid var(--border);
+  background: var(--surface-1);
+  margin-top: 16px;
+}
+
+.app-footer-inner {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 20px 16px 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+@media (min-width: 720px) {
+  .app-footer-inner {
+    padding: 24px;
+  }
+}
+
+.app-footer-inner p {
+  margin: 0;
+  max-width: 100ch;
+}
+
+.footer-compat {
+  color: var(--text-primary);
+  font-weight: 500;
+}

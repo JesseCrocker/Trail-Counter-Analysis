@@ -1,0 +1,608 @@
+/* Report section (SPEC §7.6). Tokens only; chart colours come from src/charts/theme.ts. */
+
+.report .card-actions {
+  gap: 8px;
+}
+
+/* ---------------------------------------------------------------- Scope tabs / select */
+
+.report-tabs {
+  display: flex;
+  gap: 2px;
+  overflow-x: auto;
+  border-bottom: 1px solid var(--border);
+  scrollbar-width: thin;
+}
+
+.report-tab {
+  flex: none;
+  background: none;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  padding: 8px 14px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  cursor: pointer;
+  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+  white-space: nowrap;
+}
+
+.report-tab:hover {
+  color: var(--text-primary);
+  background: var(--surface-2);
+}
+
+.report-tab[aria-selected='true'] {
+  color: var(--text-primary);
+  border-bottom-color: var(--accent);
+}
+
+.report-tab:focus-visible {
+  outline-offset: -2px;
+}
+
+.report-scope-select .select {
+  min-width: min(320px, 100%);
+}
+
+.report-scope-select .select-wrap {
+  width: 100%;
+  max-width: 420px;
+}
+
+.report-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+.report-panel:focus-visible {
+  outline-offset: 4px;
+}
+
+/* ---------------------------------------------------------------- Summary */
+
+.report-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.report-coverage-line {
+  margin: 0;
+  font-size: 14px;
+}
+
+.report-all-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0;
+  font-size: 14px;
+  color: var(--text-primary);
+}
+
+.report-all-note .icon {
+  margin-top: 2px;
+  color: var(--accent);
+}
+
+.report-included {
+  margin: 0;
+  font-size: 14px;
+}
+
+.report-coverage-table {
+  align-self: flex-start;
+  max-width: 100%;
+}
+
+.report-coverage-table .data-table {
+  width: auto;
+  min-width: min(100%, 360px);
+}
+
+.report-coverage-table th[scope='row'] {
+  white-space: nowrap;
+}
+
+.report-coverage-status {
+  display: block;
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.report-coverage-total th,
+.report-coverage-total td {
+  font-weight: 600;
+  border-top: 1px solid var(--border-strong);
+}
+
+.report-notes,
+.chart-notes {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.report-filter {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: flex-end;
+  padding: 10px 12px;
+  background: var(--surface-2);
+  border-radius: var(--radius);
+}
+
+.report-filter .select-wrap {
+  max-width: 100%;
+}
+
+/* ---------------------------------------------------------------- Chart grid */
+
+.report-charts {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+
+@media (min-width: 1000px) {
+  .report-charts {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .chart-card-wide {
+    grid-column: 1 / -1;
+  }
+}
+
+.report-charts.is-updating .chart-card-body,
+.report-charts.is-updating .chart-legend {
+  opacity: 0.55;
+  transition: opacity 120ms ease;
+}
+
+.report-updating {
+  position: sticky;
+  top: 72px;
+  z-index: 5;
+  grid-column: 1 / -1;
+  justify-self: center;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 14px;
+  margin-bottom: -46px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface-1);
+  box-shadow: var(--shadow);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+/* ---------------------------------------------------------------- Chart card */
+
+.chart-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  padding: 14px 14px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-1);
+}
+
+.chart-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 8px 12px;
+}
+
+.chart-card-titles {
+  flex: 1 1 260px;
+  min-width: 0;
+}
+
+.chart-card-title {
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.chart-card-def {
+  margin: 2px 0 0;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.chart-card-season {
+  margin: 4px 0 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.chart-card-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  margin-left: auto;
+}
+
+.chart-card-downloads {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 2px;
+}
+
+.chart-card-tools .btn-sm {
+  padding: 4px 8px;
+}
+
+.chart-card-controls .segmented-option span {
+  padding: 5px 10px;
+  font-size: 13px;
+}
+
+.chart-card-body {
+  min-width: 0;
+}
+
+.chart-card-body .empty-state {
+  min-height: 220px;
+}
+
+/* ---------------------------------------------------------------- Legend */
+
+.chart-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.chart-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.chart-swatch {
+  flex: none;
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  border-radius: 2px;
+  background: var(--swatch);
+}
+
+.chart-swatch-line {
+  width: 16px;
+  height: 3px;
+  border-radius: 2px;
+}
+
+.chart-swatch.is-faded {
+  opacity: 0.65;
+}
+
+.chart-swatch-hollow {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--surface-1);
+  border: 2px solid var(--swatch);
+}
+
+.chart-swatch-hatched {
+  background:
+    repeating-linear-gradient(-45deg, var(--swatch) 0 1.5px, transparent 1.5px 4px),
+    color-mix(in srgb, var(--swatch) 30%, transparent);
+}
+
+.chart-swatch-diamond {
+  width: 10px;
+  height: 10px;
+  border-radius: 1px;
+  transform: rotate(45deg);
+}
+
+.chart-scale {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 4px 12px;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.chart-scale-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-variant-numeric: tabular-nums;
+}
+
+.chart-scale-bar {
+  display: inline-block;
+  width: min(200px, 45vw);
+  height: 12px;
+  border-radius: 2px;
+}
+
+/* ---------------------------------------------------------------- Notes, cautions, tables */
+
+.chart-caution {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  color: var(--text-primary);
+}
+
+.chart-caution .icon {
+  margin-top: 1px;
+  color: var(--status-warning);
+}
+
+.chart-table {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.chart-table-wrap {
+  max-height: 440px;
+  overflow: auto;
+}
+
+.chart-table-wrap .data-table {
+  width: max-content;
+  min-width: 100%;
+}
+
+.chart-table-wrap .data-table caption {
+  position: sticky;
+  left: 0;
+  white-space: normal;
+}
+
+.chart-table-wrap .data-table th,
+.chart-table-wrap .data-table td {
+  white-space: nowrap;
+}
+
+.chart-table-wrap .data-table th[scope='row'] {
+  font-weight: 600;
+}
+
+.chart-table-wrap .data-table td,
+.chart-table-wrap .data-table th {
+  padding: 6px 10px;
+}
+
+/* ---------------------------------------------------------------- Dialogs */
+
+.report-dialog-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.report-dialog-body p {
+  margin: 0;
+}
+
+.report-dialog-alt {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 10px 12px;
+  border-radius: var(--radius);
+  background: var(--surface-2);
+}
+
+.report-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.report-progress progress {
+  width: 100%;
+  height: 10px;
+  accent-color: var(--accent);
+}
+
+.report-progress p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+/* ---------------------------------------------------------------- Missing days (SPEC §7.6) */
+
+.report-coverage-link {
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  color: var(--accent);
+  text-decoration: underline;
+  text-decoration-style: dotted;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.report-coverage-link:hover {
+  text-decoration-style: solid;
+}
+
+.missing {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  padding-top: 4px;
+}
+
+.missing-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.missing-heading {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  scroll-margin-top: 16px;
+}
+
+.missing-heading:focus {
+  outline: none;
+}
+
+.missing-heading:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+  border-radius: var(--radius-sm);
+}
+
+.missing-hint,
+.missing-summary {
+  margin: 0;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.missing-summary {
+  font-size: 14px;
+  color: var(--text-primary);
+}
+
+.missing-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.missing-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  align-items: flex-end;
+}
+
+.missing-controls .select-wrap {
+  max-width: 100%;
+}
+
+/* One grid: a month label column, then one column per day of the month. */
+.missing-cal {
+  display: grid;
+  grid-template-columns: max-content repeat(31, minmax(0, 1fr));
+  gap: 2px;
+  align-items: center;
+  max-width: 640px;
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+.missing-cal-month {
+  padding-right: 8px;
+  white-space: nowrap;
+}
+
+.missing-cal-daynum {
+  text-align: center;
+  white-space: nowrap;
+  overflow: visible;
+  line-height: 1.4;
+}
+
+.missing-day,
+.missing-swatch {
+  display: block;
+  aspect-ratio: 1;
+  border-radius: 2px;
+}
+
+.missing-swatch {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  margin-right: 6px;
+  vertical-align: -1px;
+  flex: none;
+}
+
+.missing-day.is-complete,
+.missing-swatch.is-complete {
+  background: var(--series-1);
+}
+
+/* Hatched like the partial columns in the charts. */
+.missing-day.is-partial,
+.missing-swatch.is-partial {
+  background:
+    repeating-linear-gradient(-45deg, var(--series-1) 0 1.5px, transparent 1.5px 4px),
+    color-mix(in srgb, var(--series-1) 30%, transparent);
+}
+
+.missing-day.is-none,
+.missing-swatch.is-none {
+  box-shadow: inset 0 0 0 1px var(--border-strong);
+}
+
+.missing-day.is-excluded,
+.missing-swatch.is-excluded {
+  background: color-mix(in srgb, var(--series-8) 30%, transparent);
+  box-shadow: inset 0 0 0 1px var(--series-8);
+}
+
+.missing-day.is-later,
+.missing-swatch.is-later {
+  background: radial-gradient(circle, var(--border-strong) 0 1.5px, transparent 2px);
+}
+
+.missing-table-wrap {
+  align-self: flex-start;
+  max-width: 100%;
+  max-height: 320px;
+  overflow: auto;
+}
+
+.missing-table {
+  width: auto;
+  min-width: min(100%, 420px);
+}
+
+.missing-table-days {
+  white-space: nowrap;
+}
+
+@media (max-width: 480px) {
+  .missing-cal {
+    gap: 1px;
+  }
+}
