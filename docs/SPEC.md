@@ -326,6 +326,7 @@ Every analysis is available per season, and A1/A2/A8 also for "all seasons combi
 - **Zero runs**: ≥ 3 consecutive complete days with total 0, where the site's median daily total over the surrounding ±30 days (excluding the run) is ≥ 5.
 - **Spike hours**: an hourly value > max(10 × the site's 99th-percentile hourly value, 20).
 - Each suggestion has a range, a reason and one-click **Exclude**, which creates an exclusion with `source: "suggestion"` and the reason pre-filled. **Ignore** adds its id to `dismissedSuggestions`.
+- **Hourly view of suggested days**: for each day a high-day or spike-hour suggestion starts on, the engine gives the users in each hour of that day (kept bins after halving; an hour with no hourly record is a gap, not 0) and a **typical day nearby**: for each hour, the median over the site's other days within ±45 days that have all 24 hours recorded hourly, when there are at least 7 such days. Users in daily or multi-hour bins that day are reported as one figure, not split by hour. Zero runs get no hourly view, since every hour in them is 0.
 - **Merge suggestions**: pairs of raw names where
   1. the names are equal after case/whitespace/punctuation normalisation, or
   2. the Levenshtein distance is ≤ 2 for names of ≥ 5 chars, **except** names that differ only in digits or in a whole directional/ordinal word (north, south, east, west, upper, lower, inner, outer, left, right, old, new, first/second…), or
@@ -385,6 +386,7 @@ Every analysis is available per season, and A1/A2/A8 also for "all seasons combi
 - Target: "Every site" | a site | a single counter (within a combined site).
 - A summary before saving and in the list: "1–3 Feb 2025 · 3 days · 72 hours · 1,234 users removed".
 - **Suggested exclusions** (§6.4) are listed, with Exclude / Ignore, and shown on the timeline.
+- Each high-day or spike-hour suggestion shows a small column chart of users per hour (§6.4 hourly view), so the user can tell a real event from a counter fault before deciding. It sits to the right of the suggestion's text (below it on narrow screens) and is sized so the row is no taller than its text. One chart covers every day the suggestion touches, the days running on one after the other. The hours a spike suggestion would exclude are drawn in the suggestion colour, and the typical day nearby is a dashed grey line. It has a one-line legend, a two-line tooltip per hour placed beside the chart (left of it, or above it when stacked) so it never covers the plot, and a screen-reader summary (the busiest hour against the typical day). It has no table view, unlike the report charts (§7.1): it's a glance aid beside the text, and the timeline's table and the report hold the numbers. A day recorded only as daily or multi-hour totals gets a sentence instead of a chart.
 
 ### 7.5 Season
 - Preset buttons (Calendar year / Winter Nov–May / Summer May–Oct / Custom), month/day selects for custom, and a week-numbering select ("Weeks from season start" / "ISO weeks (Mon–Sun)").

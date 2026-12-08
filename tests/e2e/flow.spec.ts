@@ -231,6 +231,21 @@ test('synthetic data → combine → exclude → season → exports → restore 
   const suggestion = exclusions.locator('.exc-sugg').first()
   await expect(suggestion).toContainText('Nordic Loop')
   await expect(suggestion).toContainText('Jan 14, 2024')
+  // A small chart of users per hour that day, against a typical day nearby, sits to the right of the text without
+  // making the row taller (SPEC §7.4). The sample's malfunction (02:00–06:00, src/lib/sample.ts) is the busiest hour.
+  await suggestion.scrollIntoViewIfNeeded()
+  const side = suggestion.locator('.exc-sugg-side')
+  await expect(side.locator('canvas').first()).toBeVisible()
+  await expect(side.locator('.exc-legend')).toContainText('Typical day')
+  await expect(side.getByRole('img')).toHaveAttribute('aria-label', /^Users per hour at Nordic Loop, Jan 14, 2024\. Busiest hour 0[2-5]:00/)
+  await expect(suggestion.getByRole('button', { name: /table/i })).toHaveCount(0)
+  const sideBox = (await side.boundingBox())!
+  const reasonBox = (await suggestion.locator('.exc-sugg-reason').boundingBox())!
+  const textTop = (await suggestion.locator('.exc-sugg-head').boundingBox())!.y
+  const actionsBox = (await suggestion.locator('.exc-sugg-actions').boundingBox())!
+  expect(sideBox.x).toBeGreaterThanOrEqual(reasonBox.x + reasonBox.width)
+  expect(sideBox.y + sideBox.height).toBeLessThanOrEqual(actionsBox.y + actionsBox.height + 1)
+  expect(sideBox.y).toBeGreaterThanOrEqual(textTop - 1)
   await suggestion.getByRole('button', { name: 'Exclude', exact: true }).click()
   const item = exclusions.locator('.exc-item')
   await expect(item).toHaveCount(1)

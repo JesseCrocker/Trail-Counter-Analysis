@@ -16,6 +16,7 @@ import type {
   RawNameInfo,
   SeasonSuggestion,
   SiteSettings,
+  SuggestionDayProfile,
 } from '../lib/types'
 
 export interface LogSummary {
@@ -83,6 +84,8 @@ export interface Snapshot {
   analysis: AnalysisResult
   mergeSuggestions: MergeSuggestion[]
   exclusionSuggestions: ExclusionSuggestion[]
+  /** Hour-by-hour profiles of the days the high-day and spike-hour suggestions touch (by site, then date). */
+  suggestionDays: SuggestionDayProfile[]
   seasonSuggestion: SeasonSuggestion | null
   /** Rows the Hourly data sheet would have. */
   hourlyRows: number

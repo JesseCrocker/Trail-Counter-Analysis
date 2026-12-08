@@ -417,6 +417,89 @@
   margin-top: 4px;
 }
 
+/* Small hourly chart beside a high-day / spike-hour suggestion: text on the left, chart on the right (below the text
+   on narrow screens), sized so the row is no taller than its text. */
+
+.exc-sugg.has-hours {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(220px, 34%, 300px);
+  grid-template-areas:
+    'head side'
+    'value side'
+    'reason side'
+    'actions side';
+  /* Extra height (if the chart is taller than the text) goes below the buttons, not between the lines of text. */
+  grid-template-rows: auto auto auto 1fr;
+  align-items: start;
+  column-gap: 20px;
+  row-gap: 4px;
+}
+
+.exc-sugg.has-hours > .exc-sugg-head {
+  grid-area: head;
+}
+
+.exc-sugg.has-hours > .exc-sugg-value {
+  grid-area: value;
+}
+
+.exc-sugg.has-hours > .exc-sugg-reason {
+  grid-area: reason;
+}
+
+.exc-sugg.has-hours > .exc-sugg-actions {
+  grid-area: actions;
+}
+
+.exc-sugg-side {
+  grid-area: side;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.exc-sugg-chart {
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 2px 2px 0;
+  background: var(--surface-1);
+}
+
+.exc-sugg-legend {
+  font-size: 12px;
+  gap: 2px 12px;
+}
+
+.exc-sugg-legend .exc-key-box {
+  width: 10px;
+  height: 10px;
+}
+
+.exc-sugg-note {
+  margin: 0;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.exc-key-dash {
+  flex: none;
+}
+
+@media (max-width: 640px) {
+  .exc-sugg.has-hours {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      'head'
+      'value'
+      'reason'
+      'side'
+      'actions';
+    grid-template-rows: auto;
+  }
+}
+
 @media (max-width: 480px) {
   .exc-toolbar .select-wrap,
   .exc-toolbar .select {

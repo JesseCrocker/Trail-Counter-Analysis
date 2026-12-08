@@ -460,6 +460,42 @@ export function isGroupHandled(g: SuggestionGroup, config: Pick<ProjectConfig, '
 }
 
 /* ================================================================== */
+/* Hourly view of suggested days                                       */
+/* ================================================================== */
+
+/** Lookup key of a SuggestionDayProfile (site and day). */
+export function profileKey(site: string, date: Ms): string {
+  return `${site}\u0000${date}`
+}
+
+/**
+ * Days (00:00, ascending, distinct) a group's members start on, which get an hourly chart: high days and spike hours.
+ * Zero runs get none (every hour is 0 by definition). Matches the days the engine profiles (suggestionDayProfiles).
+ */
+export function groupDays(g: Pick<SuggestionGroup, 'kind' | 'members'>): Ms[] {
+  if (g.kind !== 'high-day' && g.kind !== 'spike-hour') return []
+  const days = new Set<Ms>()
+  for (const m of g.members) {
+    const start = parseIsoLocal(m.start)
+    if (start !== null) days.add(dayStart(start))
+  }
+  return [...days].sort((a, b) => a - b)
+}
+
+/**
+ * Hours 0–23 of `date` inside the range, for the chart to set apart (every hour when the range covers the whole day,
+ * e.g. the middle day of a long run of spike hours), or null when the range covers none of them. The caller passes a
+ * range only for spike hours: a high day is suggested whole, so no hour of it stands out.
+ */
+export function highlightedHours(r: Range, date: Ms): boolean[] | null {
+  const out = Array.from({ length: 24 }, (_, h) => {
+    const start = date + h * HOUR_MS
+    return start < r.end && start + HOUR_MS > r.start
+  })
+  return out.some(Boolean) ? out : null
+}
+
+/* ================================================================== */
 /* Timeline helpers                                                    */
 /* ================================================================== */
 

@@ -601,6 +601,29 @@ export interface ExclusionSuggestion {
   value: number
 }
 
+/**
+ * Hour-by-hour view of one day touched by a high-day or spike-hour suggestion (SPEC §6.4), drawn with the suggestion
+ * so the user can judge it. Kept bins only, values after halving: excluded hours are gaps, like hours not recorded.
+ */
+export interface SuggestionDayProfile {
+  site: string
+  /** 00:00 of the day. */
+  date: Ms
+  /** Users in each hour 0–23 (24 entries); null when the hour has no hourly record (not recorded, or excluded). */
+  hours: (number | null)[]
+  /** Users recorded that day in bins longer than an hour (daily or multi-hour totals), which can't be split by hour. */
+  coarseUsers: number
+  /** Bins longer than an hour that start that day. */
+  coarseBins: number
+  /**
+   * A typical day nearby: for each hour, the median users over the site's other days within ±45 days that have all
+   * 24 hours recorded hourly. Null when there are fewer than 7 such days.
+   */
+  typical: number[] | null
+  /** Days the typical day was taken over (also set when there were too few for `typical`). */
+  typicalDays: number
+}
+
 export interface SeasonSuggestion {
   preset: 'winter' | 'summer'
   message: string

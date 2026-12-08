@@ -20,6 +20,7 @@ import {
   type RawNameInfo,
   type SeasonSuggestion,
   type SiteSeries,
+  type SuggestionDayProfile,
 } from './types'
 
 /* ================================================================== */
@@ -602,6 +603,112 @@ export function suggestExclusions(data: ProcessedData, config: ProjectConfig): E
       (x.start < y.start ? -1 : x.start > y.start ? 1 : 0) ||
       KIND_ORDER[x.kind] - KIND_ORDER[y.kind],
   )
+}
+
+/* ================================================================== */
+/* Hourly view of suggested days                                        */
+/* ================================================================== */
+
+/** Days of context on each side for the typical day drawn with a suggestion (same window as the high-day baseline). */
+export const TYPICAL_DAY_WINDOW_DAYS = HIGH_DAY_WINDOW_DAYS
+/** Minimum number of other fully hourly days for a typical day. */
+export const TYPICAL_DAY_MIN_DAYS = 7
+
+interface HourGrid {
+  hours: (number | null)[]
+  /** Hours with an hourly record. */
+  filled: number
+  coarseUsers: number
+  coarseBins: number
+}
+
+function emptyGrid(): HourGrid {
+  return { hours: Array.from({ length: 24 }, () => null), filled: 0, coarseUsers: 0, coarseBins: 0 }
+}
+
+/** First index in `bins` (sorted by start) whose start is ≥ t. */
+function lowerBoundBin(bins: Bin[], t: Ms): number {
+  let lo = 0
+  let hi = bins.length
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1
+    if (bins[mid].start < t) lo = mid + 1
+    else hi = mid
+  }
+  return lo
+}
+
+/** Per-hour grids of the days in [from, to] (day starts), from bins sorted by start. A bin belongs to its start's day. */
+function hourGrids(bins: Bin[], from: Ms, to: Ms): Map<Ms, HourGrid> {
+  const grids = new Map<Ms, HourGrid>()
+  for (let i = lowerBoundBin(bins, from); i < bins.length && bins[i].start < to + DAY_MS; i++) {
+    const b = bins[i]
+    const day = dayStart(b.start)
+    let g = grids.get(day)
+    if (!g) grids.set(day, (g = emptyGrid()))
+    if (b.hours === 1) {
+      const h = hourOfDay(b.start)
+      if (g.hours[h] === null) g.filled++
+      g.hours[h] = (g.hours[h] ?? 0) + b.value
+    } else {
+      g.coarseUsers += b.value
+      g.coarseBins++
+    }
+  }
+  return grids
+}
+
+/**
+ * Hour-by-hour profiles of the days the high-day and spike-hour suggestions touch (SPEC §6.4), one per site and day
+ * (the day of each suggestion's start), computed on SiteSeries.bins (kept bins, values after halving). Zero runs get
+ * none: every hour of them is 0 by definition. Each profile carries a typical day: for each hour, the median over the
+ * site's other days within ±45 days that have all 24 hours recorded hourly, when there are at least 7 such days.
+ * Sorted by site name, then date.
+ */
+export function suggestionDayProfiles(data: ProcessedData, suggestions: readonly ExclusionSuggestion[]): SuggestionDayProfile[] {
+  const wanted = new Map<string, Set<Ms>>()
+  for (const s of suggestions) {
+    if (s.kind !== 'high-day' && s.kind !== 'spike-hour') continue
+    const start = parseIsoLocal(s.start)
+    if (start === null) continue
+    let days = wanted.get(s.site)
+    if (!days) wanted.set(s.site, (days = new Set()))
+    days.add(dayStart(start))
+  }
+
+  const out: SuggestionDayProfile[] = []
+  const span = TYPICAL_DAY_WINDOW_DAYS * DAY_MS
+  for (const site of data.sites) {
+    const wantedDays = wanted.get(site.site)
+    if (!wantedDays) continue
+    const days = [...wantedDays].sort((a, b) => a - b)
+    const grids = hourGrids(site.bins, days[0] - span, days[days.length - 1] + span)
+    const full = [...grids.entries()]
+      .filter(([, g]) => g.filled === 24)
+      .map(([d]) => d)
+      .sort((a, b) => a - b)
+    for (const date of days) {
+      const g = grids.get(date) ?? emptyGrid()
+      const near: HourGrid[] = []
+      for (let i = lowerBoundValue(full, date - span); i < full.length && full[i] <= date + span; i++) {
+        if (full[i] !== date) near.push(grids.get(full[i]) as HourGrid)
+      }
+      const typical =
+        near.length >= TYPICAL_DAY_MIN_DAYS
+          ? Array.from({ length: 24 }, (_, h) => medianSorted(sortAsc(near.map((n) => n.hours[h] as number))))
+          : null
+      out.push({
+        site: site.site,
+        date,
+        hours: g.hours,
+        coarseUsers: g.coarseUsers,
+        coarseBins: g.coarseBins,
+        typical,
+        typicalDays: near.length,
+      })
+    }
+  }
+  return out.sort((x, y) => compareNames(x.site, y.site) || x.date - y.date)
 }
 
 /* ================================================================== */

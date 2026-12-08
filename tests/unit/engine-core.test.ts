@@ -21,6 +21,7 @@ import {
   updateExclusion,
 } from '../../src/lib/config'
 import { sha256Hex } from '../../src/lib/hash'
+import { dayStart, parseIsoLocal } from '../../src/lib/time'
 import { generateSampleFiles } from '../../src/lib/sample'
 import type { ProjectConfig, ProjectFileEntry } from '../../src/lib/types'
 
@@ -286,6 +287,31 @@ describe('Engine memoisation', () => {
 })
 
 describe('Engine snapshot contents', () => {
+  it('profiles hour by hour the days of the high-day and spike-hour suggestions', async () => {
+    const { engine } = await loaded()
+    const snap = await engine.compute(defaultConfig())
+    const key = (site: string, date: number) => `${site}|${date}`
+    const expected = new Set(
+      snap.exclusionSuggestions.filter((s) => s.kind !== 'zero-run').map((s) => key(s.site, dayStart(parseIsoLocal(s.start) as number))),
+    )
+    expect(expected.size).toBeGreaterThan(0)
+    expect(new Set(snap.suggestionDays.map((p) => key(p.site, p.date)))).toEqual(expected)
+
+    // The sample's malfunction adds 300–699 users to each hour from 02:00 to 06:00 on Jan 14, 2024 (src/lib/sample.ts).
+    const jan14 = snap.suggestionDays.find((p) => p.site === 'Nordic Loop' && p.date === ms(2024, 1, 14))
+    expect(jan14).toBeDefined()
+    for (const h of [2, 3, 4, 5]) expect(jan14!.hours[h]).toBeGreaterThanOrEqual(300)
+    expect(jan14!.hours.every((v) => v !== null)).toBe(true)
+    expect(jan14!.typical).not.toBeNull()
+    expect(jan14!.typicalDays).toBeGreaterThanOrEqual(7)
+    for (const h of [2, 3, 4, 5]) expect(jan14!.typical![h]).toBeLessThan(300)
+
+    // Excluding the day removes its suggestions and so its profile.
+    const config = addExclusion(defaultConfig(), exclusionFromDays({ kind: 'site', name: 'Nordic Loop' }, '2024-01-14', '2024-01-14'))
+    const after = await engine.compute(config)
+    expect(after.suggestionDays.some((p) => p.site === 'Nordic Loop' && p.date === ms(2024, 1, 14))).toBe(false)
+  })
+
   it('summarises sites from the processed series and settings from the config', async () => {
     const { engine } = await loaded()
     const config = setSiteSettings(defaultConfig(), 'Valley Path', { halve: true, includeInAll: false })
