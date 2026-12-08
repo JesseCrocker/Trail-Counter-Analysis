@@ -9,7 +9,8 @@
  *   doesn't recompute (SPEC §9). The one place processData uses a reason (the message for an exclusion with invalid
  *   dates) keeps the reason in the key.
  * - analyze: process key + season.
- * - suggestions: process key + dismissedSuggestions (+ season preset for the season suggestion).
+ * - suggestions: process key + dismissedSuggestions (+ season preset for the season suggestion). The hourly profiles
+ *   of suggested days are computed with the exclusion suggestions.
  * - snapshot: the whole config (JSON) + the file set. Identical inputs return the very same Snapshot object; any
  *   change gives a new Snapshot with rev + 1 that reuses every unchanged layer.
  *
@@ -28,7 +29,7 @@ import { analyze } from '../lib/analyze'
 import { parseFile } from '../lib/parse'
 import { processData } from '../lib/process'
 import { buildProjectZip } from '../lib/project'
-import { suggestExclusions, suggestMerges, suggestSeasonPreset } from '../lib/suggest'
+import { suggestExclusions, suggestionDayProfiles, suggestMerges, suggestSeasonPreset } from '../lib/suggest'
 import { nowIsoLocal } from '../lib/time'
 import { DEFAULT_SITE_SETTINGS } from '../lib/types'
 import type {
@@ -43,6 +44,7 @@ import type {
   ProjectConfig,
   SeasonSuggestion,
   SiteSeries,
+  SuggestionDayProfile,
 } from '../lib/types'
 import { APP_VERSION } from '../lib/version'
 import type {
@@ -90,6 +92,8 @@ interface Memo {
   merges?: MergeSuggestion[]
   exclKey?: string
   excl?: ExclusionSuggestion[]
+  /** Hourly profiles of the days in `excl` (same key). */
+  exclDays?: SuggestionDayProfile[]
   seasonKey?: string
   season?: SeasonSuggestion | null
 }
@@ -358,8 +362,9 @@ export class Engine implements EngineApi {
       m.mergeKey = sKey
       this.runs.mergeSuggestions++
     }
-    if (m.exclKey !== sKey || !m.excl) {
+    if (m.exclKey !== sKey || !m.excl || !m.exclDays) {
       m.excl = suggestExclusions(processed, config)
+      m.exclDays = suggestionDayProfiles(processed, m.excl)
       m.exclKey = sKey
       this.runs.exclusionSuggestions++
     }
@@ -382,6 +387,7 @@ export class Engine implements EngineApi {
       analysis: m.analysis,
       mergeSuggestions: m.merges,
       exclusionSuggestions: m.excl,
+      suggestionDays: m.exclDays,
       seasonSuggestion: m.season,
       hourlyRows: m.hourlyRows ?? 0,
       computeMs: 0,

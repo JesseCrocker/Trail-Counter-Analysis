@@ -1,29 +1,52 @@
 /**
  * Suggested exclusions (SPEC §6.4, §7.4): unusual days the engine found. Nothing is applied automatically:
  * Exclude creates an exclusion (source "suggestion", reason pre-filled), Ignore remembers the dismissal.
+ * High days and spike hours show a small chart of users per hour for the day(s) they fall on, beside the text
+ * (SuggestionHours).
  */
-import { useId, useState } from 'react'
+import { useId, useMemo, useState } from 'react'
+import type { SuggestionDayProfile } from '../../lib/types'
 import { Button } from '../primitives'
-import { formatRange, groupRange, suggestionExplanation, suggestionKindLabel, suggestionValueText, type SuggestionGroup } from './logic'
+import {
+  formatRange,
+  groupDays,
+  groupRange,
+  profileKey,
+  suggestionExplanation,
+  suggestionKindLabel,
+  suggestionValueText,
+  type SuggestionGroup,
+} from './logic'
+import { SuggestionHours } from './SuggestionHours'
 
 const INITIAL_SHOWN = 5
 
 interface Props {
   groups: readonly SuggestionGroup[]
+  /** Hourly profiles of the suggested days by profileKey(site, date). */
+  profiles: ReadonlyMap<string, SuggestionDayProfile>
   focusId: string | null
   onExclude: (g: SuggestionGroup) => void
   onIgnore: (g: SuggestionGroup) => void
   onShow: (g: SuggestionGroup) => void
 }
 
-export function ExclusionSuggestions({ groups, focusId, onExclude, onIgnore, onShow }: Props) {
+export function ExclusionSuggestions({ groups, profiles, focusId, onExclude, onIgnore, onShow }: Props) {
   const [showAll, setShowAll] = useState(false)
   const shown = showAll ? groups : groups.slice(0, INITIAL_SHOWN)
   return (
     <>
       <ul className="exc-sugg-list">
         {shown.map((g) => (
-          <SuggestionItem key={g.id} g={g} focused={g.id === focusId} onExclude={onExclude} onIgnore={onIgnore} onShow={onShow} />
+          <SuggestionItem
+            key={g.id}
+            g={g}
+            profiles={profiles}
+            focused={g.id === focusId}
+            onExclude={onExclude}
+            onIgnore={onIgnore}
+            onShow={onShow}
+          />
         ))}
       </ul>
       {groups.length > INITIAL_SHOWN && (
@@ -37,22 +60,27 @@ export function ExclusionSuggestions({ groups, focusId, onExclude, onIgnore, onS
 
 function SuggestionItem({
   g,
+  profiles,
   focused,
   onExclude,
   onIgnore,
   onShow,
 }: {
   g: SuggestionGroup
+  profiles: ReadonlyMap<string, SuggestionDayProfile>
   focused: boolean
   onExclude: (g: SuggestionGroup) => void
   onIgnore: (g: SuggestionGroup) => void
   onShow: (g: SuggestionGroup) => void
 }) {
   const id = useId()
-  const r = groupRange(g)
+  // Memoised on the group (stable until the suggestions change), so the chart isn't rebuilt on every render.
+  const r = useMemo(() => groupRange(g), [g])
+  const dayProfiles = useMemo(() => groupDays(g).flatMap((d) => profiles.get(profileKey(g.site, d)) ?? []), [g, profiles])
   const titleId = `${id}-title`
+  const hasHours = dayProfiles.length > 0
   return (
-    <li className={`exc-sugg${focused ? ' is-focused' : ''}`}>
+    <li className={`exc-sugg${hasHours ? ' has-hours' : ''}${focused ? ' is-focused' : ''}`}>
       <div className="exc-sugg-head" id={titleId}>
         <span className="exc-sugg-kind">{suggestionKindLabel(g)}</span>
         <span className="exc-sugg-site">{g.site}</span>
@@ -60,6 +88,10 @@ function SuggestionItem({
       </div>
       <p className="exc-sugg-value">{suggestionValueText(g)}</p>
       <p className="exc-sugg-reason">{suggestionExplanation(g)}</p>
+      {hasHours && (
+        // Spike hours set their hours apart; a high day is suggested whole, so none of its hours stands out.
+        <SuggestionHours site={g.site} profiles={dayProfiles} range={g.kind === 'spike-hour' ? r : null} />
+      )}
       <div className="exc-sugg-actions">
         <Button size="sm" variant="primary" icon="eye-off" aria-describedby={titleId} onClick={() => onExclude(g)}>
           Exclude

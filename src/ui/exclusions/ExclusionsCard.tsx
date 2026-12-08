@@ -27,11 +27,13 @@ import {
   formFromExclusion,
   formRange,
   formWithRange,
+  groupDays,
   groupRange,
   groupSuggestions,
   hoursAllowedFor,
   isGroupHandled,
   previewRemoval,
+  profileKey,
   rangeSummary,
   siteOfRawName,
   suggestionKindLabel,
@@ -97,9 +99,16 @@ export function ExclusionsCard() {
   }, [config.exclusions, sites, site])
 
   const groups = useMemo(() => groupSuggestions(snap?.exclusionSuggestions ?? []), [snap])
+  const dayProfiles = useMemo(() => new Map((snap?.suggestionDays ?? []).map((p) => [profileKey(p.site, p.date), p])), [snap])
   const visibleGroups = useMemo(
     () => groups.filter((g) => !isGroupHandled(g, config, sites.find((s) => s.site === g.site))),
     [groups, config, sites],
+  )
+  // Whether any listed suggestion draws an hourly chart (the help text mentions them only then).
+  const hasHourlyCharts = useMemo(
+    () =>
+      visibleGroups.some((g) => groupDays(g).some((d) => dayProfiles.get(profileKey(g.site, d))?.hours.some((v) => v !== null) ?? false)),
+    [visibleGroups, dayProfiles],
   )
   const marks = useMemo<TimelineSuggestionMark[]>(
     () =>
@@ -357,9 +366,11 @@ export function ExclusionsCard() {
             </h3>
           </div>
           <p className="exc-section-help">
-            These look unusual for the site. Nothing is excluded until you choose Exclude. Ignore hides a suggestion for good.
+            These look unusual for the site.
+            {hasHourlyCharts && ' The charts show users per hour on those days, with a typical day nearby to compare.'} Nothing is excluded until
+            you choose Exclude. Ignore hides a suggestion for good.
           </p>
-          <ExclusionSuggestions groups={visibleGroups} focusId={focusId} onExclude={exclude} onIgnore={ignore} onShow={showSuggestion} />
+          <ExclusionSuggestions groups={visibleGroups} profiles={dayProfiles} focusId={focusId} onExclude={exclude} onIgnore={ignore} onShow={showSuggestion} />
         </section>
       )}
 
