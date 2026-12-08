@@ -1,4 +1,4 @@
-# Trail Counter Analysis — Design Spec
+# TrailCount — Design Spec
 
 Status: v2 (2026-12-06). v1 was revised after four independent reviews
 (methodology, data edge cases, UX, terms compliance).
@@ -66,7 +66,14 @@ hour, day of week, user days, season) and the user's own wording are fine.
 > are processed entirely in your browser and never uploaded.
 
 ### 1.2 Privacy and hosting
-- Static build (`vite build`) with relative `base`, hostable anywhere (e.g. GitHub Pages).
+- Static build (`vite build`) with relative `base`, hostable anywhere. Production is GitHub Pages at
+  `https://trailcount.net`, deployed by `.github/workflows/deploy.yml` on every push to `main` (i.e. every merged PR).
+  GitHub Pages can't set response headers, so the CSP is a meta tag (below), with two gaps: there is no
+  `frame-ancestors`, and the analysis worker, which loads from its own URL and so takes its CSP from its own
+  (header-less) response, is not covered by the meta tag. The worker's no-network guarantee rests on the code and on
+  the E2E request check below.
+- The site must be served over **HTTPS** (Settings → Pages → Enforce HTTPS). File hashing uses Web Crypto
+  (`crypto.subtle`), which browsers only provide in a secure context, so over plain `http://` no file can be loaded.
 - **No network requests after the page loads.** No analytics, error reporting, remote fonts, CDNs, service workers or update checks. The synthetic sample is generated in code, not fetched.
 - The production build includes a **CSP** meta tag (added by a build-only Vite plugin, so dev HMR still works):
   `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'none'; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'`.
@@ -194,6 +201,9 @@ A log is a **factory-default log** when its `*Counter name`, normalised as in §
 ---
 
 ## 4. Configuration (`config.json`)
+
+The `format` id predates the TrailCount name. It stays `trail-counter-analysis-project` so that
+project zips saved before the rename still load.
 
 ```jsonc
 {
@@ -399,7 +409,7 @@ Every analysis is available per season, and A1/A2/A8 also for "all seasons combi
 ### 8.1 Charts
 - PNG/SVG/zip are always rendered from an **offscreen instance at 1600×900 CSS px** (PNG at pixelRatio 2), in the **light theme**, regardless of screen size or theme. PNG and SVG use the same option; SVG uses the SVG renderer.
 - **Export-only header**: project name · scope · analysis title · season(s) and window.
-- **Export-only footnote**: "All sites = A + B + C" (All scope), "Counts divided by 2: B", "N exclusion ranges applied", "Data 27 Dec 2024 – 1 Apr 2025 (45% of season)", "Generated YYYY-MM-DD with Trail Counter Analysis". Over several seasons the coverage is pooled like one season's (§6.3): covered site-hours ÷ Σ (active sites × hours in each season).
+- **Export-only footnote**: "All sites = A + B + C" (All scope), "Counts divided by 2: B", "N exclusion ranges applied", "Data 27 Dec 2024 – 1 Apr 2025 (45% of season)", "Generated YYYY-MM-DD with TrailCount". Over several seasons the coverage is pooled like one season's (§6.3): covered site-hours ÷ Σ (active sites × hours in each season).
 - A legend is always shown for 2+ series, and the y-axis is named with units ("Average users per hour").
 - Filenames: `<project>_<scope>_<analysis>_<season>.png` (slugified).
 - **All charts zip**: A1/A2/A8 as "all seasons" plus the most recent season; the other charts once. A10 is in the All-sites folder only. Organised as `<scope>/<NN>-<analysis>[-<season>].png`, where NN is the chart's place in the report order (A10 is 09), so a chart has the same number in every folder. Charts are rendered one at a time with progress and Cancel. Empty charts are skipped and listed in an index `README.txt`. Filename: `<project>-charts-YYYY-MM-DD.zip`.

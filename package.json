@@ -1,5 +1,5 @@
 {
-  "name": "trail-counter-analysis",
+  "name": "trailcount",
   "private": true,
   "version": "0.1.0",
   "description": "Client-side analysis of trail counter data files: per-hour, day-of-week, daily, weekly, monthly and seasonal reports.",

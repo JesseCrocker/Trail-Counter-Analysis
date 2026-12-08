@@ -80,7 +80,7 @@ describe('export header and footnote', () => {
     expect(notes).toContain('2 exclusion ranges applied')
     // Two exclusions remove recorded days, so coverage is just under 100% and must not be shown as "100%".
     expect(notes.some((n) => /^Data Nov 1, 2022 – May 31, 2025 \(99\.\d% of 3 seasons\)$/.test(n))).toBe(true)
-    expect(notes[notes.length - 1]).toBe('Generated 2026-12-06 with Trail Counter Analysis')
+    expect(notes[notes.length - 1]).toBe('Generated 2026-12-06 with TrailCount')
     expect(MARK.length).toBeGreaterThan(2)
     expect(notes.join(' ').toLowerCase()).not.toContain(MARK.toLowerCase())
   })
@@ -179,7 +179,7 @@ describe('export option', () => {
     expect(texts).toContain('Trail counts · All sites · 2022–23 to 2024–25 (Nov 1 – May 31)')
     // Legend (≥ 2 series) is drawn into the image.
     expect(texts).toContain('2022–23')
-    expect(texts.some((t) => t?.includes('Generated 2026-12-06 with Trail Counter Analysis'))).toBe(true)
+    expect(texts.some((t) => t?.includes('Generated 2026-12-06 with TrailCount'))).toBe(true)
     // Series colours are the light palette whatever the screen theme.
     const series = o.series as { lineStyle: { color: string } }[]
     expect(series.every((s) => CHART_THEMES.light.series.includes(s.lineStyle.color))).toBe(true)

@@ -1,5 +1,5 @@
 /**
- * Shared contract for Trail Counter Analysis. See docs/SPEC.md (v2).
+ * Shared contract for TrailCount. See docs/SPEC.md (v2).
  *
  * TIME MODEL: every instant is a "naive wall-clock" timestamp encoded as
  * `Date.UTC(y, m - 1, d, h, min)` milliseconds (type `Ms`). Only `getUTC*`
@@ -16,6 +16,10 @@ export const DAY_MS = 86_400_000
 export const ALL_SITES = '__ALL__'
 export const ALL_SITES_LABEL = 'All sites'
 
+/**
+ * Format id written to every saved project's config.json. It predates the TrailCount name and
+ * must stay as is: changing it would make every project zip saved so far fail to load.
+ */
 export const CONFIG_FORMAT = 'trail-counter-analysis-project' as const
 export const CONFIG_FORMAT_VERSION = 1 as const
 

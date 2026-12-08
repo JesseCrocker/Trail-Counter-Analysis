@@ -985,7 +985,7 @@ export function validateConfig(input: unknown): ValidateResult {
   if (value.format !== CONFIG_FORMAT) {
     return {
       ok: false,
-      errors: ['This config.json is not a Trail Counter Analysis project file (its "format" is missing or different).'],
+      errors: ['This config.json is not a TrailCount project file (its "format" is missing or different).'],
     }
   }
   const warnings: string[] = []
