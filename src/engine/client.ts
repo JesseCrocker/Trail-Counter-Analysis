@@ -2,6 +2,11 @@
  * Main-thread engine client (SPEC §9). `createEngine()` returns an EngineApi backed by the module worker
  * (worker.ts) when Web Workers exist, or by an in-process Engine (loaded lazily) otherwise, e.g. under Node.
  *
+ * The production build inlines the worker and starts it from a blob: URL (Vite's `?worker&inline`). A worker loaded
+ * from its own URL takes its Content-Security-Policy from its own response headers, and the static host sends none,
+ * so it would run with no CSP at all. A blob: worker inherits the page's policy instead, including
+ * `connect-src 'none'` (SPEC §1.2). The dev server still serves the worker from its own URL.
+ *
  * Input bytes: addFiles() TRANSFERS each input's ArrayBuffer to the worker instead of copying it, because inputs
  * come from File.arrayBuffer() / freshly unzipped or encoded data that the caller doesn't need afterwards. After the
  * call those Uint8Arrays are detached (length 0): don't reuse them. An input that is a view into part of a larger
@@ -17,6 +22,7 @@
 import type { AddFilesResult, EngineApi, EngineFileInput, EngineMethod, EngineRequest, EngineResponse, Snapshot, WorkbookOptions } from './protocol'
 import type { ProjectConfig } from '../lib/types'
 import type { UnchangedSnapshot } from './worker'
+import EngineWorker from './worker?worker&inline'
 
 export interface CreateEngineOptions {
   /** Transfer (true, default) or copy (false) addFiles() input buffers to the worker. */
@@ -59,7 +65,7 @@ export function createEngine(options: CreateEngineOptions = {}): EngineApi {
   if (typeof Worker === 'undefined') return createInProcessEngine()
   let worker: Worker
   try {
-    worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' })
+    worker = new EngineWorker()
   } catch {
     return createInProcessEngine()
   }

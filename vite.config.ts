@@ -5,9 +5,9 @@ import { defineConfig, type Plugin } from 'vite'
 /**
  * Content-Security-Policy for the production build only (SPEC §1.2). Dev mode needs
  * websocket/eval for HMR, so the policy is injected at build time. `connect-src 'none'`
- * guarantees the page cannot send data anywhere. It does not reach the module worker
- * (src/engine/client.ts): a worker loaded from a URL takes its CSP from its own response
- * headers, and GitHub Pages sends none. There the code and the E2E request check are the guard.
+ * guarantees the app cannot send data anywhere. That includes the engine worker, because it is
+ * inlined and started from a blob: URL, which inherits this policy (src/engine/client.ts). A
+ * worker loaded from its own URL would get no CSP, since GitHub Pages sends no headers.
  */
 const CSP = [
   "default-src 'self'",

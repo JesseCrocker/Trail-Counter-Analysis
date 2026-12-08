@@ -68,10 +68,10 @@ hour, day of week, user days, season) and the user's own wording are fine.
 ### 1.2 Privacy and hosting
 - Static build (`vite build`) with relative `base`, hostable anywhere. Production is GitHub Pages at
   `https://trailcount.net`, deployed by `.github/workflows/deploy.yml` on every push to `main` (i.e. every merged PR).
-  GitHub Pages can't set response headers, so the CSP is a meta tag (below), with two gaps: there is no
-  `frame-ancestors`, and the analysis worker, which loads from its own URL and so takes its CSP from its own
-  (header-less) response, is not covered by the meta tag. The worker's no-network guarantee rests on the code and on
-  the E2E request check below.
+  GitHub Pages can't set response headers, so the CSP is a meta tag (below) and there is no `frame-ancestors`.
+- The engine worker is **inlined** in the bundle and started from a `blob:` URL (Vite `?worker&inline`), so it
+  inherits the page's CSP. A worker loaded from its own URL would take its CSP from its own response headers, which
+  the host doesn't send, and would have no `connect-src` limit. Don't change it back to a URL-loaded worker.
 - The site must be served over **HTTPS** (Settings → Pages → Enforce HTTPS). File hashing uses Web Crypto
   (`crypto.subtle`), which browsers only provide in a secure context, so over plain `http://` no file can be loaded.
 - **No network requests after the page loads.** No analytics, error reporting, remote fonts, CDNs, service workers or update checks. The synthetic sample is generated in code, not fetched.
@@ -80,7 +80,7 @@ hour, day of week, user days, season) and the user's own wording are fine.
   Any loosening has to be justified here.
 - `localStorage` holds UI conveniences only (theme), never data. No cookies.
 - README privacy note: the static host may log standard request data (IP address, browser) when the page loads. Files are never sent anywhere.
-- E2E test: record every request and fail on any cross-origin request, or on any request at all after the initial load, through the whole flow.
+- E2E test: record every request and fail on any cross-origin request, or on any request at all after the initial load, through the whole flow. A second E2E test checks that the engine worker runs from a `blob:` URL and that a `fetch` from inside it to an absolute same-origin URL is refused with a `connect-src` violation.
 
 ### 1.3 Real data
 The user's real counter files are **never committed** (`sample-data/` is git-ignored).
@@ -440,7 +440,7 @@ Per chart: the wide table from that card's table view. UTF-8 with BOM and CRLF l
 ## 9. Architecture, stack, tests
 
 - **Stack**: Vite + React + TypeScript (strict); plain CSS with design tokens; Apache ECharts (tree-shaken `echarts/core`, canvas on screen, SVG renderer for SVG export); `fflate` for zip; a custom minimal XLSX writer on `fflate`, with no other runtime dependencies. MIT licence.
-- **Engine in a Web Worker**: parsing, the pipeline, analysis, suggestions, and building the XLSX and project zip all run in a module worker behind a small async API. The main thread does UI, ECharts and downloads. All engine functions are pure and synchronous, and are unit-tested directly.
+- **Engine in a Web Worker**: parsing, the pipeline, analysis, suggestions, and building the XLSX and project zip all run in a module worker (inlined, see §1.2) behind a small async API. The main thread does UI, ECharts and downloads. All engine functions are pure and synchronous, and are unit-tested directly.
 - **Incremental**: per-site series are memoised on (the site's raw names, the relevant files, its aliases/exclusions/settings, season). Changing notes or an exclusion reason doesn't trigger a recompute. Analysis is computed for every scope; this is cheap relative to rendering. Charts mount lazily (IntersectionObserver).
 - **Performance budget** (acceptance test on synthetic data): 1M hourly bins processed and analysed in under 5 s in Node, and an exclusion change re-analysed in under 1 s.
 - **Tests**:

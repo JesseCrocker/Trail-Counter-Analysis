@@ -106,7 +106,9 @@ afterEach(() => {
 describe('engine client + worker', () => {
   it('creates a module worker from worker.ts', async () => {
     await workerClient()
-    expect(FakeWorker.last?.url).toMatch(/\/src\/engine\/worker\.ts$/)
+    // Tests run unbundled, where Vite's `?worker&inline` wrapper points at the dev URL. The production build's
+    // blob: worker is checked by the E2E test.
+    expect(FakeWorker.last?.url).toMatch(/\/src\/engine\/worker\.ts\?worker_file&type=module$/)
     expect(FakeWorker.last?.options).toEqual({ type: 'module' })
   })
 

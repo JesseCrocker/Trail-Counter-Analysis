@@ -145,7 +145,7 @@ test('synthetic data → combine → exclude → season → exports → restore 
     void d.dismiss()
   })
 
-  /** The initial load is over once the network has been idle (the engine worker script loads with the page). */
+  /** The initial load is over once the network has been idle. */
   const markLoaded = async () => {
     await page.waitForLoadState('networkidle')
     let n = -1
@@ -346,14 +346,41 @@ test('synthetic data → combine → exclude → season → exports → restore 
   expect(await readNumbers(page)).toEqual(before)
 
   /* ---- Privacy, console, dialogs ---- */
-  // The recorder works, and the engine worker's script was fetched during the initial load, not later.
+  // The recorder works. The engine worker is inlined in the bundle (see the next test): no worker script is fetched,
+  // and the browser reports the worker starting from a blob: URL of this origin, which is not a network request.
   const loadUrls = requests.filter((r) => r.phase === 'loading').map((r) => r.url)
   expect(loadUrls).toContain(`${origin}/`)
-  expect(loadUrls.some((u) => /\/assets\/worker-[\w-]+\.js$/.test(u))).toBe(true)
-  const crossOrigin = requests.filter((r) => !r.url.startsWith(`${origin}/`))
+  expect(loadUrls.some((u) => /\/assets\/worker-/.test(u))).toBe(false)
+  expect(loadUrls.some((u) => u.startsWith(`blob:${origin}/`))).toBe(true)
+  const crossOrigin = requests.filter((r) => !r.url.startsWith(`${origin}/`) && !r.url.startsWith(`blob:${origin}/`))
   expect(crossOrigin, 'cross-origin requests').toEqual([])
   const afterLoad = requests.filter((r) => r.phase === 'ready')
   expect(afterLoad, 'requests after the initial load').toEqual([])
   expect(errors).toEqual([])
   expect(dialogs).toEqual([])
+})
+
+/**
+ * SPEC §1.2: the static host sends no headers, so the CSP exists only as the page's meta tag. A worker loaded from
+ * its own URL would take its CSP from its own (header-less) response and could make requests. The engine worker is
+ * started from a blob: URL so it inherits the page's policy, including connect-src 'none'.
+ */
+test('the engine worker runs under the page CSP and cannot make requests', async ({ page, baseURL }) => {
+  await page.goto('/')
+  await expect.poll(() => page.workers().length).toBe(1)
+  const worker = page.workers()[0]
+  expect(worker.url()).toMatch(/^blob:/)
+  // Absolute URL: a relative one can't be resolved against a blob: base, so it would fail before CSP is consulted.
+  // Same origin, so nothing would leave the machine even if the policy were missing.
+  const target = new URL('/favicon.svg', baseURL ?? 'http://localhost:4173').href
+  const result = await worker.evaluate(async (url) => {
+    const violation = new Promise<string>((resolve) => {
+      self.addEventListener('securitypolicyviolation', (e) => resolve(e.effectiveDirective), { once: true })
+      setTimeout(() => resolve('none reported'), 3000)
+    })
+    const fetched = await fetch(url).then((r) => `allowed (${r.status})`, () => 'rejected')
+    return { fetched, violation: await violation }
+  }, target)
+  // Rejected because of the page's connect-src 'none', not for any other reason.
+  expect(result).toEqual({ fetched: 'rejected', violation: 'connect-src' })
 })
