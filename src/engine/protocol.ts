@@ -83,8 +83,14 @@ export interface Snapshot {
   issues: QualityIssue[]
   analysis: AnalysisResult
   mergeSuggestions: MergeSuggestion[]
+  /** Exclusion suggestions to review (not dismissed). */
   exclusionSuggestions: ExclusionSuggestion[]
-  /** Hour-by-hour profiles of the days the high-day and spike-hour suggestions touch (by site, then date). */
+  /** Exclusion suggestions the user ignored (dismissed) that the data still produces, in the same order. */
+  ignoredExclusionSuggestions: ExclusionSuggestion[]
+  /**
+   * Hour-by-hour profiles of the days the high-day and spike-hour suggestions touch, in both lists above (by site,
+   * then date).
+   */
   suggestionDays: SuggestionDayProfile[]
   seasonSuggestion: SeasonSuggestion | null
   /** Rows the Hourly data sheet would have. */

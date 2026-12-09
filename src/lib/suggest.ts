@@ -1,7 +1,8 @@
 /**
  * Suggestions (SPEC §6.4, §7.5). OWNER: suggestions/project/export implementer. Nothing is applied automatically.
- * Suggestions whose id is in config.dismissedSuggestions are omitted. Exclusion suggestions already fully covered by
- * an existing exclusion are omitted.
+ * Suggestions whose id is in config.dismissedSuggestions are omitted (exclusion suggestions the user ignored are
+ * still available through findExclusionSuggestions / splitExclusionSuggestions, so they can be listed and restored).
+ * Exclusion suggestions already fully covered by an existing exclusion are omitted.
  *
  * All functions are pure and synchronous. Timestamps are naive wall-clock ms (SPEC §3); only UTC accessors are used.
  */
@@ -571,38 +572,64 @@ export function siteAnomalies(site: SiteSeries): ExclusionSuggestion[] {
 
 const KIND_ORDER: Record<ExclusionSuggestion['kind'], number> = { 'spike-hour': 0, 'high-day': 1, 'zero-run': 2 }
 
+/** Display order of exclusion suggestions: site name, then start, then kind (spike hour, high day, zero run). */
+export function compareExclusionSuggestions(x: ExclusionSuggestion, y: ExclusionSuggestion): number {
+  return (
+    compareNames(x.site, y.site) || (x.start < y.start ? -1 : x.start > y.start ? 1 : 0) || KIND_ORDER[x.kind] - KIND_ORDER[y.kind]
+  )
+}
+
 /**
- * Exclusion suggestions for every site (SPEC §6.4), computed on SiteSeries.bins (kept bins, values after halving):
+ * Every exclusion suggestion for every site (SPEC §6.4), dismissed or not, computed on SiteSeries.bins (kept bins,
+ * values after halving):
  * - high days: complete days with total > max(5 × median, median + 10 × MAD, median + 20), median/MAD over the
  *   site's other complete days within ±45 days (≥ 14 needed). A high day is skipped when removing its spike hours
  *   (reported separately) would bring it to or below the threshold;
  * - zero runs: ≥ 3 consecutive complete days with total 0 where the median daily total of the complete days in the
  *   30 days before and after the run is ≥ 5;
  * - spike hours: hourly value > max(10 × the site's 99th-percentile hourly value, 20).
- * Ranges are whole-hour, half-open config strings covering the affected bins. Suggestions whose id is dismissed, or
- * whose range is fully covered by existing exclusions that apply to the whole site, are omitted.
- * Sorted by site name, then start, then kind.
+ * Ranges are whole-hour, half-open config strings covering the affected bins. Suggestions whose range is fully
+ * covered by existing exclusions that apply to the whole site are omitted. config.dismissedSuggestions is not read,
+ * so the result depends only on the processed data and the exclusions; splitExclusionSuggestions sorts it into the
+ * suggestions to review and the ignored ones.
+ * Sorted by compareExclusionSuggestions.
  */
-export function suggestExclusions(data: ProcessedData, config: ProjectConfig): ExclusionSuggestion[] {
-  const dismissed = new Set(config.dismissedSuggestions ?? [])
+export function findExclusionSuggestions(data: ProcessedData, config: ProjectConfig): ExclusionSuggestion[] {
   const out: ExclusionSuggestion[] = []
   const sites = data.sites.slice().sort((a, b) => compareNames(a.site, b.site))
   for (const site of sites) {
     const ranges = siteWideExclusionRanges(site, config)
     for (const s of siteAnomalies(site)) {
-      if (dismissed.has(s.id)) continue
       const start = parseIsoLocal(s.start)
       const end = parseIsoLocal(s.end)
       if (start !== null && end !== null && isCovered(ranges, start, end)) continue
       out.push(s)
     }
   }
-  return out.sort(
-    (x, y) =>
-      compareNames(x.site, y.site) ||
-      (x.start < y.start ? -1 : x.start > y.start ? 1 : 0) ||
-      KIND_ORDER[x.kind] - KIND_ORDER[y.kind],
-  )
+  return out.sort(compareExclusionSuggestions)
+}
+
+/**
+ * Split suggestions (as findExclusionSuggestions returns them) into those to review and those the user ignored
+ * (id in config.dismissedSuggestions). Both keep the input order.
+ */
+export function splitExclusionSuggestions(
+  all: readonly ExclusionSuggestion[],
+  config: Pick<ProjectConfig, 'dismissedSuggestions'>,
+): { active: ExclusionSuggestion[]; ignored: ExclusionSuggestion[] } {
+  const dismissed = new Set(config.dismissedSuggestions ?? [])
+  const active: ExclusionSuggestion[] = []
+  const ignored: ExclusionSuggestion[] = []
+  for (const s of all) (dismissed.has(s.id) ? ignored : active).push(s)
+  return { active, ignored }
+}
+
+/**
+ * Exclusion suggestions to review (SPEC §6.4): findExclusionSuggestions without the ones whose id is dismissed.
+ * Sorted by site name, then start, then kind.
+ */
+export function suggestExclusions(data: ProcessedData, config: ProjectConfig): ExclusionSuggestion[] {
+  return splitExclusionSuggestions(findExclusionSuggestions(data, config), config).active
 }
 
 /* ================================================================== */

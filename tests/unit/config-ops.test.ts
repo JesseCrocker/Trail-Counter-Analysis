@@ -18,6 +18,7 @@ import {
   setSiteSettings,
   siteOf,
   siteSettings,
+  undismissSuggestions,
   updateExclusion,
   validateConfig,
 } from '../../src/lib/config'
@@ -540,6 +541,18 @@ describe('setSeason / dismissSuggestion', () => {
     expect(c.dismissedSuggestions).toEqual([])
     expect(b.dismissedSuggestions).toEqual(['merge:A|B'])
     expect(d.dismissedSuggestions).toEqual(['merge:A|B', 'anomaly:A:high-day:2025-01-01T00:00'])
+  })
+
+  it('undismissSuggestions takes ids out (restoring ignored suggestions) and keeps the rest in order', () => {
+    const spike = (h: string) => `anomaly:A:spike-hour:2025-01-01T${h}:00`
+    const c = deepFreeze({ ...defaultConfig(), dismissedSuggestions: ['merge:A|B', spike('02'), 'season:winter', spike('03')] })
+    const next = undismissSuggestions(c, [spike('02'), spike('03'), 'anomaly:A:high-day:2025-02-01'])
+    expect(next.dismissedSuggestions).toEqual(['merge:A|B', 'season:winter'])
+    expect(c.dismissedSuggestions).toHaveLength(4)
+    // Nothing to restore: the same config comes back (no change, so nothing is marked unsaved).
+    expect(undismissSuggestions(next, [spike('02')])).toBe(next)
+    expect(undismissSuggestions(next, [])).toBe(next)
+    expect(undismissSuggestions(c, new Set(['season:winter'])).dismissedSuggestions).toEqual(['merge:A|B', spike('02'), spike('03')])
   })
 })
 

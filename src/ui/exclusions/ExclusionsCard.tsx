@@ -1,24 +1,27 @@
 /**
  * Step 3 — Exclusions (SPEC §7.4, A9): per-site timeline with zoom and range selection, the add/edit form with a
- * live summary, suggested exclusions (Exclude / Ignore / Show on timeline) and the list of excluded ranges.
+ * live summary, suggested exclusions (Exclude / Ignore / Show on timeline), the ignored suggestions (collapsed;
+ * Exclude / Restore / Show on timeline) and the list of excluded ranges.
  * Collapsible; starts collapsed after a restore, expanded otherwise.
  */
 import { useId, useMemo, useRef, useState } from 'react'
 import { prefersReducedMotion } from '../../charts/theme'
 import type { TimelineSuggestionMark } from '../../charts/timelineOption'
-import { addExclusion, dismissSuggestion, exclusionRangeMs, removeExclusion, updateExclusion } from '../../lib/config'
+import { addExclusion, dismissSuggestion, exclusionRangeMs, removeExclusion, undismissSuggestions, updateExclusion } from '../../lib/config'
 import { formatDate } from '../../lib/time'
 import type { Exclusion, TimelineDay } from '../../lib/types'
 import { useApp } from '../../state/store'
 import { Badge, Button, Card, EmptyState } from '../primitives'
 import { ExclusionForm } from './ExclusionForm'
 import { ExclusionList } from './ExclusionList'
-import { ExclusionSuggestions } from './ExclusionSuggestions'
+import { ExclusionSuggestions, IgnoredSuggestions } from './ExclusionSuggestions'
 import {
+  anyHourlyChart,
   cardSummary,
   decodeTarget,
   emptyForm,
   encodeTarget,
+  excludeIgnoredGroup,
   exclusionForGroup,
   exclusionFromForm,
   exclusionKey,
@@ -27,16 +30,16 @@ import {
   formFromExclusion,
   formRange,
   formWithRange,
-  groupDays,
   groupRange,
-  groupSuggestions,
   hoursAllowedFor,
-  isGroupHandled,
   previewRemoval,
   profileKey,
   rangeSummary,
   siteOfRawName,
   suggestionKindLabel,
+  suggestionLists,
+  suggestionMarks,
+  type SuggestionLists,
   targetLabel,
   targetOptions,
   type FormValues,
@@ -47,6 +50,8 @@ import { Timeline, type ZoomRequest } from './Timeline'
 import './exclusions.css'
 
 const NO_DAYS: TimelineDay[] = []
+const NO_SUGGESTIONS: SuggestionLists = { review: [], ignored: [] }
+const CHARTS_HELP = 'The charts show users per hour on those days, with a typical day nearby to compare.'
 
 interface FormState {
   mode: 'add' | 'edit'
@@ -77,15 +82,18 @@ export function ExclusionsCard() {
   const [siteSel, setSiteSel] = useState<string | null>(null)
   const [form, setForm] = useState<FormState | null>(null)
   const [focusId, setFocusId] = useState<string | null>(null)
+  const [showIgnored, setShowIgnored] = useState(false)
   const [zoomReq, setZoomReq] = useState<ZoomRequest | null>(null)
   const [announce, setAnnounce] = useState('')
   const timelineRef = useRef<HTMLDivElement>(null)
   const formFieldRef = useRef<HTMLSelectElement>(null)
   const listHeadingRef = useRef<HTMLHeadingElement>(null)
   const suggHeadingRef = useRef<HTMLHeadingElement>(null)
+  const ignHeadingRef = useRef<HTMLHeadingElement>(null)
   const id = useId()
   const formId = `${id}-form`
   const addId = `${id}-add`
+  const ignBodyId = `${id}-ign-body`
 
   const sites = useMemo(() => snap?.sites ?? [], [snap])
   const timelines = useMemo(() => snap?.analysis.timelines ?? [], [snap])
@@ -98,28 +106,15 @@ export function ExclusionsCard() {
     return exclusionRangesForSite(config.exclusions, ref)
   }, [config.exclusions, sites, site])
 
-  const groups = useMemo(() => groupSuggestions(snap?.exclusionSuggestions ?? []), [snap])
+  // Split by the current config, so Ignore and Restore move a suggestion at once (before the engine recomputes).
+  const lists = useMemo(() => (snap ? suggestionLists(snap, config, sites) : NO_SUGGESTIONS), [snap, config, sites])
+  const visibleGroups = lists.review
+  const ignoredGroups = lists.ignored
   const dayProfiles = useMemo(() => new Map((snap?.suggestionDays ?? []).map((p) => [profileKey(p.site, p.date), p])), [snap])
-  const visibleGroups = useMemo(
-    () => groups.filter((g) => !isGroupHandled(g, config, sites.find((s) => s.site === g.site))),
-    [groups, config, sites],
-  )
-  // Whether any listed suggestion draws an hourly chart (the help text mentions them only then).
-  const hasHourlyCharts = useMemo(
-    () =>
-      visibleGroups.some((g) => groupDays(g).some((d) => dayProfiles.get(profileKey(g.site, d))?.hours.some((v) => v !== null) ?? false)),
-    [visibleGroups, dayProfiles],
-  )
-  const marks = useMemo<TimelineSuggestionMark[]>(
-    () =>
-      visibleGroups
-        .filter((g) => g.site === site)
-        .flatMap((g) => {
-          const r = groupRange(g)
-          return r ? [{ id: g.id, start: r.start, end: r.end, label: suggestionKindLabel(g) }] : []
-        }),
-    [visibleGroups, site],
-  )
+  // Whether a list draws any hourly chart (its help text mentions them only then).
+  const reviewCharts = useMemo(() => anyHourlyChart(visibleGroups, dayProfiles), [visibleGroups, dayProfiles])
+  const ignoredCharts = useMemo(() => anyHourlyChart(ignoredGroups, dayProfiles), [ignoredGroups, dayProfiles])
+  const marks = useMemo<TimelineSuggestionMark[]>(() => suggestionMarks(lists, site, focusId), [lists, site, focusId])
 
   const targets = useMemo(() => targetOptions(sites), [sites])
   const computedKeys = useMemo(() => new Set((snap?.config.exclusions ?? []).map(exclusionKey)), [snap])
@@ -276,21 +271,39 @@ export function ExclusionsCard() {
     return `${suggestionKindLabel(g)} at ${g.site}${r ? `, ${formatRange(r)}` : ''}`
   }
 
-  const focusAfterSuggestion = () =>
-    afterRender(() => (visibleGroups.length > 1 ? suggHeadingRef.current : listHeadingRef.current)?.focus())
+  /**
+   * After the change renders, focus the first of these headings that is still there. Choosing after the render
+   * matters: one exclusion can cover several suggestions (a high day and its spike hours), so a whole list may go.
+   * The Excluded ranges heading is always there.
+   */
+  const focusFirst = (...refs: { current: HTMLElement | null }[]) =>
+    afterRender(() => [...refs, listHeadingRef].find((r) => r.current)?.current?.focus())
 
   const exclude = (g: SuggestionGroup) => {
     actions.updateConfig((c) => addExclusion(c, exclusionForGroup(g)))
     if (focusId === g.id) setFocusId(null)
     setAnnounce(`Excluded: ${describeGroup(g)}.`)
-    focusAfterSuggestion()
+    focusFirst(suggHeadingRef)
   }
 
   const ignore = (g: SuggestionGroup) => {
     actions.updateConfig((c) => g.ids.reduce((acc, sid) => dismissSuggestion(acc, sid), c))
     if (focusId === g.id) setFocusId(null)
-    setAnnounce(`Suggestion ignored: ${describeGroup(g)}.`)
-    focusAfterSuggestion()
+    setAnnounce(`Suggestion ignored: ${describeGroup(g)}. It is listed under Ignored suggestions.`)
+    focusFirst(suggHeadingRef, ignHeadingRef)
+  }
+
+  const excludeIgnored = (g: SuggestionGroup) => {
+    actions.updateConfig((c) => excludeIgnoredGroup(c, g))
+    if (focusId === g.id) setFocusId(null)
+    setAnnounce(`Excluded: ${describeGroup(g)}.`)
+    focusFirst(ignHeadingRef)
+  }
+
+  const restore = (g: SuggestionGroup) => {
+    actions.updateConfig((c) => undismissSuggestions(c, g.ids))
+    setAnnounce(`Suggestion restored: ${describeGroup(g)}. It is back under Suggested exclusions.`)
+    focusFirst(ignHeadingRef, suggHeadingRef)
   }
 
   const showSuggestion = (g: SuggestionGroup) => {
@@ -367,10 +380,47 @@ export function ExclusionsCard() {
           </div>
           <p className="exc-section-help">
             These look unusual for the site.
-            {hasHourlyCharts && ' The charts show users per hour on those days, with a typical day nearby to compare.'} Nothing is excluded until
-            you choose Exclude. Ignore hides a suggestion for good.
+            {reviewCharts && ` ${CHARTS_HELP}`} Nothing is excluded until you choose Exclude. Ignore moves a suggestion to Ignored
+            suggestions, where you can restore it.
           </p>
           <ExclusionSuggestions groups={visibleGroups} profiles={dayProfiles} focusId={focusId} onExclude={exclude} onIgnore={ignore} onShow={showSuggestion} />
+        </section>
+      )}
+
+      {ignoredGroups.length > 0 && (
+        <section className="exc-section" aria-labelledby={`${id}-ign`}>
+          <div className="exc-section-head">
+            <h3 className="exc-section-title" id={`${id}-ign`} ref={ignHeadingRef} tabIndex={-1}>
+              Ignored suggestions <Badge>{ignoredGroups.length}</Badge>
+            </h3>
+            <Button
+              size="sm"
+              variant="ghost"
+              icon={showIgnored ? 'chevron-down' : 'chevron-right'}
+              aria-expanded={showIgnored}
+              aria-controls={showIgnored ? ignBodyId : undefined}
+              aria-describedby={`${id}-ign`}
+              onClick={() => setShowIgnored((v) => !v)}
+            >
+              {showIgnored ? 'Hide' : 'Show'}
+            </Button>
+          </div>
+          {showIgnored && (
+            <div id={ignBodyId} className="exc-section-body">
+              <p className="exc-section-help">
+                You chose to ignore these, so they aren't counted as suggestions to review.
+                {ignoredCharts && ` ${CHARTS_HELP}`} Restore puts one back under Suggested exclusions.
+              </p>
+              <IgnoredSuggestions
+                groups={ignoredGroups}
+                profiles={dayProfiles}
+                focusId={focusId}
+                onExclude={excludeIgnored}
+                onRestore={restore}
+                onShow={showSuggestion}
+              />
+            </div>
+          )}
         </section>
       )}
 

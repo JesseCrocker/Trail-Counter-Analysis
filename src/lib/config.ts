@@ -595,6 +595,18 @@ export function dismissSuggestion(config: ProjectConfig, id: string): ProjectCon
   return d
 }
 
+/**
+ * Take ids out of dismissedSuggestions, so those suggestions are offered for review again (restoring an ignored
+ * suggestion). Returns the same config when none of the ids is dismissed.
+ */
+export function undismissSuggestions(config: ProjectConfig, ids: Iterable<string>): ProjectConfig {
+  const drop = new Set(ids)
+  if (!config.dismissedSuggestions.some((id) => drop.has(id))) return config
+  const d = draft(config)
+  d.dismissedSuggestions = d.dismissedSuggestions.filter((id) => !drop.has(id))
+  return d
+}
+
 /** Max day for a month in any year (Feb 29 allowed). */
 function maxDay(month: number): number {
   return daysInMonth(2000, month)
