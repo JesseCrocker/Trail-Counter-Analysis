@@ -61,6 +61,7 @@ function dataOf(s: Snapshot) {
     analysis: s.analysis,
     mergeSuggestions: s.mergeSuggestions,
     exclusionSuggestions: s.exclusionSuggestions,
+    ignoredExclusionSuggestions: s.ignoredExclusionSuggestions,
   }
 }
 

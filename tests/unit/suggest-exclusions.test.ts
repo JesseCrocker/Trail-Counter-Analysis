@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { medianAndMad, percentileSorted, suggestExclusions } from '../../src/lib/suggest'
+import {
+  compareExclusionSuggestions,
+  findExclusionSuggestions,
+  medianAndMad,
+  percentileSorted,
+  splitExclusionSuggestions,
+  suggestExclusions,
+} from '../../src/lib/suggest'
 import {
   CONFIG_FORMAT,
   DAY_MS,
@@ -299,6 +306,55 @@ describe('filtering and ordering', () => {
   it('omits dismissed suggestions', () => {
     const c = cfg({ dismissedSuggestions: ['anomaly:Example Trail:high-day:2025-01-16T00:00'] })
     expect(suggestExclusions(data(site(SITE, highDayBins)), c)).toEqual([])
+  })
+
+  it('keeps dismissed suggestions available as ignored ones (findExclusionSuggestions + splitExclusionSuggestions)', () => {
+    // Two sites with one high day each; the Ridge Loop one is dismissed.
+    const d = data(site(SITE, highDayBins), site('Ridge Loop', withHighDay(20)))
+    const ridge = 'anomaly:Ridge Loop:high-day:2025-01-20T00:00'
+    const example = 'anomaly:Example Trail:high-day:2025-01-16T00:00'
+    const c = cfg({ dismissedSuggestions: [ridge, 'merge:A|B'] })
+    const all = findExclusionSuggestions(d, c)
+    // Dismissed ids aren't read: the same list with or without them.
+    expect(all).toEqual(findExclusionSuggestions(d, cfg()))
+    expect(all.map((s) => s.id)).toEqual([example, ridge])
+    const split = splitExclusionSuggestions(all, c)
+    expect(split.active.map((s) => s.id)).toEqual([example])
+    expect(split.ignored.map((s) => s.id)).toEqual([ridge])
+    expect(suggestExclusions(d, c)).toEqual(split.active)
+    expect(splitExclusionSuggestions(all, cfg())).toEqual({ active: all, ignored: [] })
+  })
+
+  it('omits a dismissed suggestion from the ignored ones too once an exclusion covers it', () => {
+    const exclusions = [ex({ kind: 'site', name: SITE }, '2025-01-16T00:00', '2025-01-17T00:00')]
+    const c = cfg({ exclusions, dismissedSuggestions: ['anomaly:Example Trail:high-day:2025-01-16T00:00'] })
+    expect(findExclusionSuggestions(data(site(SITE, highDayBins)), c)).toEqual([])
+  })
+
+  it('orders by site name, then start, then kind (spike hour, high day, zero run)', () => {
+    const s = (siteName: string, kind: 'spike-hour' | 'high-day' | 'zero-run', start: string) => ({
+      id: `anomaly:${siteName}:${kind}:${start}`,
+      site: siteName,
+      kind,
+      start,
+      end: start,
+      reason: '',
+      value: 0,
+    })
+    const list = [
+      s('Ridge Loop', 'high-day', '2025-01-01T00:00'),
+      s('alpine gate', 'zero-run', '2025-01-16T00:00'),
+      s('alpine gate', 'high-day', '2025-01-16T00:00'),
+      s('alpine gate', 'spike-hour', '2025-01-16T00:00'),
+      s('alpine gate', 'spike-hour', '2025-01-02T05:00'),
+    ]
+    expect(list.slice().sort(compareExclusionSuggestions).map((x) => `${x.site} ${x.start} ${x.kind}`)).toEqual([
+      'alpine gate 2025-01-02T05:00 spike-hour',
+      'alpine gate 2025-01-16T00:00 spike-hour',
+      'alpine gate 2025-01-16T00:00 high-day',
+      'alpine gate 2025-01-16T00:00 zero-run',
+      'Ridge Loop 2025-01-01T00:00 high-day',
+    ])
   })
 
   it('omits suggestions fully covered by exclusions for the site, every site, or the single counter', () => {

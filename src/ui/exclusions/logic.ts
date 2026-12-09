@@ -5,9 +5,10 @@
  *
  * Times are naive wall-clock ms (SPEC §3): only UTC accessors and src/lib/time.ts helpers are used.
  */
-import { exclusionFromDays, exclusionFromMs, exclusionRangeMs } from '../../lib/config'
+import { addExclusion, exclusionFromDays, exclusionFromMs, exclusionRangeMs, undismissSuggestions } from '../../lib/config'
 import { formatTotal } from '../../lib/format'
 import { compareNames, normalizeName } from '../../lib/names'
+import { compareExclusionSuggestions, splitExclusionSuggestions } from '../../lib/suggest'
 import { dayStart, formatDate, formatDateHuman, MONTH_SHORT, parseIsoLocal, parts } from '../../lib/time'
 import {
   DAY_MS,
@@ -18,6 +19,7 @@ import {
   type Ms,
   type ProjectConfig,
   type SiteTimeline,
+  type SuggestionDayProfile,
   type TimelineDay,
 } from '../../lib/types'
 import { plural } from '../../state/logic'
@@ -436,6 +438,11 @@ export function exclusionForGroup(g: SuggestionGroup): Omit<Exclusion, 'id'> {
 export function isGroupHandled(g: SuggestionGroup, config: Pick<ProjectConfig, 'exclusions' | 'dismissedSuggestions'>, site: SiteRef | undefined): boolean {
   const dismissed = new Set(config.dismissedSuggestions ?? [])
   if (g.ids.every((id) => dismissed.has(id))) return true
+  return isGroupCovered(g, config, site)
+}
+
+/** True when the group's range is covered by exclusions that remove the whole site (same rule as the engine). */
+export function isGroupCovered(g: SuggestionGroup, config: Pick<ProjectConfig, 'exclusions'>, site: SiteRef | undefined): boolean {
   const r = groupRange(g)
   if (!r) return false
   const ranges: Range[] = []
@@ -459,6 +466,72 @@ export function isGroupHandled(g: SuggestionGroup, config: Pick<ProjectConfig, '
   return cur >= r.end
 }
 
+/** The suggestions to review and the ignored ones, as rows (groups). */
+export interface SuggestionLists {
+  review: SuggestionGroup[]
+  ignored: SuggestionGroup[]
+}
+
+/** The snapshot fields suggestionLists reads (a Snapshot fits). */
+export interface SuggestionSource {
+  exclusionSuggestions: readonly ExclusionSuggestion[]
+  ignoredExclusionSuggestions: readonly ExclusionSuggestion[]
+  /** The config the lists were computed from. */
+  config: Pick<ProjectConfig, 'siteAliases'>
+}
+
+/**
+ * Suggestion rows under the current (possibly not yet recomputed) config. The snapshot's two lists are pooled and
+ * split again by config.dismissedSuggestions, so a suggestion moves between the lists as soon as the user ignores or
+ * restores it. Suggestion ids carry the site name, and a rename or combine rewrites the dismissed ids at once
+ * (config.ts moveDismissedAnomalies). While such a change is pending (site aliases differ from the snapshot's), the
+ * snapshot's ignored suggestions stay ignored, so they don't flash back up for review; Ignore still applies at once.
+ * Spike hours are grouped within each list (a group is all ignored or all to review). Groups whose range is covered
+ * by exclusions that remove the whole site are left out of both lists.
+ */
+export function suggestionLists(
+  snap: SuggestionSource,
+  config: Pick<ProjectConfig, 'exclusions' | 'dismissedSuggestions' | 'siteAliases'>,
+  sites: readonly SiteRef[],
+): SuggestionLists {
+  const sameNaming = JSON.stringify(snap.config.siteAliases ?? {}) === JSON.stringify(config.siteAliases ?? {})
+  const pooled = [...snap.exclusionSuggestions, ...snap.ignoredExclusionSuggestions].sort(compareExclusionSuggestions)
+  const keepIgnored = sameNaming ? [] : snap.ignoredExclusionSuggestions.map((x) => x.id)
+  const split = splitExclusionSuggestions(pooled, { dismissedSuggestions: [...(config.dismissedSuggestions ?? []), ...keepIgnored] })
+  const siteOf = (g: SuggestionGroup) => sites.find((s) => s.site === g.site)
+  return {
+    review: groupSuggestions(split.active).filter((g) => !isGroupHandled(g, config, siteOf(g))),
+    ignored: groupSuggestions(split.ignored).filter((g) => !isGroupCovered(g, config, siteOf(g))),
+  }
+}
+
+/**
+ * Timeline marks for a site: every group to review, plus the ignored group the user asked to see (focusId, "Show on
+ * timeline"), labelled "(ignored)". Other ignored groups aren't marked.
+ */
+export function suggestionMarks(
+  lists: SuggestionLists,
+  site: string | null,
+  focusId: string | null,
+): { id: string; start: Ms; end: Ms; label: string }[] {
+  const mark = (g: SuggestionGroup, label: string) => {
+    const r = groupRange(g)
+    return r ? [{ id: g.id, start: r.start, end: r.end, label }] : []
+  }
+  return [
+    ...lists.review.filter((g) => g.site === site).flatMap((g) => mark(g, suggestionKindLabel(g))),
+    ...lists.ignored.filter((g) => g.site === site && g.id === focusId).flatMap((g) => mark(g, `${suggestionKindLabel(g)} (ignored)`)),
+  ]
+}
+
+/**
+ * Exclude an ignored group: the same exclusion as from the list to review, and its ids leave dismissedSuggestions,
+ * so deleting the exclusion later offers the suggestion for review again (SPEC §6.4).
+ */
+export function excludeIgnoredGroup(config: ProjectConfig, g: SuggestionGroup): ProjectConfig {
+  return addExclusion(undismissSuggestions(config, g.ids), exclusionForGroup(g))
+}
+
 /* ================================================================== */
 /* Hourly view of suggested days                                       */
 /* ================================================================== */
@@ -480,6 +553,11 @@ export function groupDays(g: Pick<SuggestionGroup, 'kind' | 'members'>): Ms[] {
     if (start !== null) days.add(dayStart(start))
   }
   return [...days].sort((a, b) => a - b)
+}
+
+/** True when any of the groups draws an hourly chart (a profile with at least one hourly value). */
+export function anyHourlyChart(groups: readonly SuggestionGroup[], profiles: ReadonlyMap<string, SuggestionDayProfile>): boolean {
+  return groups.some((g) => groupDays(g).some((d) => profiles.get(profileKey(g.site, d))?.hours.some((v) => v !== null) ?? false))
 }
 
 /**

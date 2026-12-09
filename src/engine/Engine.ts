@@ -9,8 +9,9 @@
  *   doesn't recompute (SPEC §9). The one place processData uses a reason (the message for an exclusion with invalid
  *   dates) keeps the reason in the key.
  * - analyze: process key + season.
- * - suggestions: process key + dismissedSuggestions (+ season preset for the season suggestion). The hourly profiles
- *   of suggested days are computed with the exclusion suggestions.
+ * - merge / season suggestions: process key + dismissedSuggestions (+ season preset for the season suggestion).
+ * - exclusion suggestions and the hourly profiles of their days: found on the process key only (dismissals aren't
+ *   read), then split into to-review / ignored on dismissedSuggestions, so ignoring or restoring one only re-splits.
  * - snapshot: the whole config (JSON) + the file set. Identical inputs return the very same Snapshot object; any
  *   change gives a new Snapshot with rev + 1 that reuses every unchanged layer.
  *
@@ -29,7 +30,7 @@ import { analyze } from '../lib/analyze'
 import { parseFile } from '../lib/parse'
 import { processData } from '../lib/process'
 import { buildProjectZip } from '../lib/project'
-import { suggestExclusions, suggestionDayProfiles, suggestMerges, suggestSeasonPreset } from '../lib/suggest'
+import { findExclusionSuggestions, splitExclusionSuggestions, suggestionDayProfiles, suggestMerges, suggestSeasonPreset } from '../lib/suggest'
 import { nowIsoLocal } from '../lib/time'
 import { DEFAULT_SITE_SETTINGS } from '../lib/types'
 import type {
@@ -90,10 +91,14 @@ interface Memo {
   analysis?: AnalysisResult
   mergeKey?: string
   merges?: MergeSuggestion[]
+  /** Every exclusion suggestion, dismissed or not (depends on the processed data and exclusions only). */
+  exclAllKey?: string
+  exclAll?: ExclusionSuggestion[]
+  /** Hourly profiles of the days in `exclAll` (same key), so ignored and restored suggestions have theirs. */
+  exclDays?: SuggestionDayProfile[]
   exclKey?: string
   excl?: ExclusionSuggestion[]
-  /** Hourly profiles of the days in `excl` (same key). */
-  exclDays?: SuggestionDayProfile[]
+  exclIgnored?: ExclusionSuggestion[]
   seasonKey?: string
   season?: SeasonSuggestion | null
 }
@@ -362,11 +367,18 @@ export class Engine implements EngineApi {
       m.mergeKey = sKey
       this.runs.mergeSuggestions++
     }
-    if (m.exclKey !== sKey || !m.excl || !m.exclDays) {
-      m.excl = suggestExclusions(processed, config)
-      m.exclDays = suggestionDayProfiles(processed, m.excl)
-      m.exclKey = sKey
+    // Anomaly detection doesn't read dismissedSuggestions, so ignoring or restoring a suggestion only re-splits.
+    if (m.exclAllKey !== pKey || !m.exclAll || !m.exclDays) {
+      m.exclAll = findExclusionSuggestions(processed, config)
+      m.exclDays = suggestionDayProfiles(processed, m.exclAll)
+      m.exclAllKey = pKey
       this.runs.exclusionSuggestions++
+    }
+    if (m.exclKey !== sKey || !m.excl || !m.exclIgnored) {
+      const split = splitExclusionSuggestions(m.exclAll, config)
+      m.excl = split.active
+      m.exclIgnored = split.ignored
+      m.exclKey = sKey
     }
     const seasonKey = `${sKey}\u0000${config.season?.preset ?? ''}`
     if (m.seasonKey !== seasonKey || m.season === undefined) {
@@ -387,6 +399,7 @@ export class Engine implements EngineApi {
       analysis: m.analysis,
       mergeSuggestions: m.merges,
       exclusionSuggestions: m.excl,
+      ignoredExclusionSuggestions: m.exclIgnored,
       suggestionDays: m.exclDays,
       seasonSuggestion: m.season,
       hourlyRows: m.hourlyRows ?? 0,

@@ -1,13 +1,15 @@
 /** Exclusions step helpers (src/ui/exclusions/logic.ts): targets, ranges, removed users, suggestions, form. */
 import { describe, expect, it } from 'vitest'
-import { defaultConfig } from '../../src/lib/config'
-import type { Exclusion, ExclusionSuggestion, SiteTimeline, TimelineDay } from '../../src/lib/types'
+import { combineSites, defaultConfig, removeExclusion, renameSite } from '../../src/lib/config'
+import type { Exclusion, ExclusionSuggestion, ProjectConfig, SiteTimeline, TimelineDay } from '../../src/lib/types'
 import {
+  anyHourlyChart,
   cardSummary,
   dayRangeFromPicks,
   decodeTarget,
   emptyForm,
   encodeTarget,
+  excludeIgnoredGroup,
   exclusionAffectsSite,
   exclusionForGroup,
   exclusionFromForm,
@@ -22,8 +24,10 @@ import {
   groupSuggestions,
   hourRangeFromPicks,
   hoursAllowedFor,
+  isGroupCovered,
   isGroupHandled,
   previewRemoval,
+  profileKey,
   rangeStats,
   rangeSummary,
   removedByExclusion,
@@ -31,6 +35,8 @@ import {
   sitesForTarget,
   suggestionExplanation,
   suggestionKindLabel,
+  suggestionLists,
+  suggestionMarks,
   suggestionValueText,
   targetLabel,
   targetOptions,
@@ -304,6 +310,164 @@ describe('suggestions', () => {
       ],
     }
     expect(isGroupHandled(g, two, site)).toBe(true)
+  })
+
+  it('isGroupCovered looks at exclusions only, not at dismissals', () => {
+    const [g] = groupSuggestions(spikes)
+    const site = SITES[1]
+    const base = defaultConfig()
+    const ignored: ProjectConfig = { ...base, dismissedSuggestions: g.ids }
+    expect(isGroupCovered(g, ignored, site)).toBe(false)
+    const covered = { ...base, exclusions: [ex({ appliesTo: { kind: 'site', name: 'Nordic Loop' }, start: '2024-01-14T00:00', end: '2024-01-15T00:00' })] }
+    expect(isGroupCovered(g, covered, site)).toBe(true)
+  })
+
+  describe('suggestionLists (to review / ignored)', () => {
+    const ridgeHigh = sugg('Ridge Trail', 'high-day', '2024-01-14T00:00', '2024-01-15T00:00', 900)
+    const ridgeZero = sugg('Ridge Trail', 'zero-run', '2024-03-01T00:00', '2024-03-06T00:00', 0)
+    const base = defaultConfig()
+    const ids = (gs: { ids: string[] }[]) => gs.map((g) => g.ids)
+    /** A snapshot computed from `config` (only the fields suggestionLists reads). */
+    const snapOf = (active: ExclusionSuggestion[], ignored: ExclusionSuggestion[], config: ProjectConfig = base) => ({
+      exclusionSuggestions: active,
+      ignoredExclusionSuggestions: ignored,
+      config,
+    })
+
+    it('splits by the current dismissals, so ignore and restore apply before the engine recomputes', () => {
+      // Snapshot: nothing ignored yet. The config already ignores the Nordic Loop spikes.
+      const ignoredNow = { ...base, dismissedSuggestions: spikes.map((x) => x.id) }
+      const a = suggestionLists(snapOf([...spikes, ridgeHigh, ridgeZero], []), ignoredNow, SITES)
+      expect(ids(a.review)).toEqual([[ridgeHigh.id], [ridgeZero.id]])
+      expect(ids(a.ignored)).toEqual([spikes.map((x) => x.id)])
+      // Snapshot: the spikes are ignored. The config already restored them: back to review, in display order.
+      const b = suggestionLists(snapOf([ridgeZero, ridgeHigh], spikes, ignoredNow), base, SITES)
+      expect(ids(b.review)).toEqual([spikes.map((x) => x.id), [ridgeHigh.id], [ridgeZero.id]])
+      expect(b.ignored).toEqual([])
+      expect(b.review[0]).toMatchObject({ site: 'Nordic Loop', start: '2024-01-14T02:00', end: '2024-01-14T06:00', value: 2014 })
+    })
+
+    it('keeps ignored suggestions ignored while a rename or combine is pending (their ids are rewritten at once)', () => {
+      const ridgeSite = { site: 'Ridge Trail', rawNames: ['Ridge Trail'] }
+      const ignoredCfg: ProjectConfig = { ...base, dismissedSuggestions: [ridgeHigh.id] }
+      const snap = snapOf([ridgeZero], [ridgeHigh], ignoredCfg)
+      expect(ids(suggestionLists(snap, ignoredCfg, [ridgeSite]).ignored)).toEqual([[ridgeHigh.id]])
+      // The rename moves the dismissed id to "Ridge Path"; the snapshot still says "Ridge Trail".
+      const renamed = renameSite(ignoredCfg, 'Ridge Trail', 'Ridge Path', ['Ridge Trail'], ['Ridge Trail'])
+      expect(renamed.dismissedSuggestions).toEqual(['anomaly:Ridge Path:high-day:2024-01-14T00:00'])
+      const lists = suggestionLists(snap, renamed, [ridgeSite])
+      expect(ids(lists.review)).toEqual([[ridgeZero.id]])
+      expect(ids(lists.ignored)).toEqual([[ridgeHigh.id]])
+      // Ignore still applies at once meanwhile.
+      const alsoIgnored = { ...renamed, dismissedSuggestions: [...renamed.dismissedSuggestions, ridgeZero.id] }
+      const after = suggestionLists(snap, alsoIgnored, [ridgeSite])
+      expect(after.review).toEqual([])
+      expect(ids(after.ignored)).toEqual([[ridgeHigh.id], [ridgeZero.id]])
+      // Combining into another site: the same.
+      const combined = combineSites(ignoredCfg, 'Ridge Trail', 'Nordic Loop', ['Ridge Trail']).config
+      expect(combined.dismissedSuggestions).toEqual(['anomaly:Nordic Loop:high-day:2024-01-14T00:00'])
+      expect(ids(suggestionLists(snap, combined, [ridgeSite]).ignored)).toEqual([[ridgeHigh.id]])
+    })
+
+    it('groups spike hours within each list only', () => {
+      // Hours 3 and 4 ignored: 2 stays alone to review, 3–4 is one ignored row, 5 is alone to review.
+      const c = { ...base, dismissedSuggestions: [spikes[1].id, spikes[2].id] }
+      const lists = suggestionLists(snapOf(spikes, []), c, SITES)
+      expect(ids(lists.review)).toEqual([[spikes[0].id], [spikes[3].id]])
+      expect(ids(lists.ignored)).toEqual([[spikes[1].id, spikes[2].id]])
+      expect(lists.ignored[0]).toMatchObject({ start: '2024-01-14T03:00', end: '2024-01-14T05:00' })
+    })
+
+    it('leaves out groups covered by whole-site exclusions from both lists', () => {
+      const c = {
+        ...base,
+        dismissedSuggestions: [ridgeHigh.id],
+        exclusions: [ex({ appliesTo: { kind: 'all' }, start: '2024-01-14T00:00', end: '2024-01-15T00:00' })],
+      }
+      const lists = suggestionLists(snapOf([...spikes, ridgeZero], [ridgeHigh]), c, SITES)
+      expect(ids(lists.review)).toEqual([[ridgeZero.id]])
+      expect(lists.ignored).toEqual([])
+      // A counter exclusion on a combined site covers nothing; on a single-counter site it covers the whole site.
+      const counter = (name: string) => ({
+        ...c,
+        exclusions: [ex({ appliesTo: { kind: 'counter', name }, start: '2024-01-14T00:00', end: '2024-01-15T00:00' })],
+      })
+      expect(ids(suggestionLists(snapOf(spikes, [ridgeHigh]), counter('Nordic Lop'), SITES).review)).toEqual([spikes.map((x) => x.id)])
+      expect(suggestionLists(snapOf(spikes, [ridgeHigh]), counter('Ridge Trail'), SITES).ignored).toEqual([])
+    })
+
+    it('excluding an ignored high day also drops the ignored spike hours on that day', () => {
+      const nordicHigh = sugg('Nordic Loop', 'high-day', '2024-01-14T00:00', '2024-01-15T00:00', 4000)
+      const c: ProjectConfig = { ...base, dismissedSuggestions: [nordicHigh.id, ...spikes.map((x) => x.id)] }
+      const snap = snapOf([], [...spikes, nordicHigh], c)
+      const before = suggestionLists(snap, c, SITES)
+      // Display order: the day (from 00:00) before its spike hours (from 02:00).
+      expect(ids(before.ignored)).toEqual([[nordicHigh.id], spikes.map((x) => x.id)])
+      const highGroup = before.ignored[0]
+      const after = excludeIgnoredGroup(c, highGroup)
+      expect(suggestionLists(snap, after, SITES)).toEqual({ review: [], ignored: [] })
+    })
+  })
+
+  it('excludeIgnoredGroup adds the suggested exclusion and takes the group out of the ignored ones', () => {
+    const [g] = groupSuggestions(spikes)
+    const other = 'anomaly:Ridge Trail:zero-run:2024-03-01T00:00'
+    const c: ProjectConfig = { ...defaultConfig(), dismissedSuggestions: [other, ...g.ids, 'merge:A|B'] }
+    const next = excludeIgnoredGroup(c, g)
+    expect(next.dismissedSuggestions).toEqual([other, 'merge:A|B'])
+    expect(next.exclusions).toHaveLength(1)
+    expect(next.exclusions[0]).toMatchObject(exclusionForGroup(g))
+    expect(next.exclusions[0].source).toBe('suggestion')
+    // Deleting that exclusion later offers the suggestion for review again (not as ignored).
+    const deleted = removeExclusion(next, next.exclusions[0].id)
+    const snap = { exclusionSuggestions: [], ignoredExclusionSuggestions: spikes, config: c }
+    const lists = suggestionLists(snap, deleted, SITES)
+    expect(lists.review.map((x) => x.ids)).toEqual([g.ids])
+    expect(lists.ignored).toEqual([])
+  })
+
+  it('anyHourlyChart is true when a group has a profile with an hourly value', () => {
+    const profile = (site: string, date: number, hours: (number | null)[]) => ({
+      site,
+      date,
+      hours,
+      coarseUsers: 0,
+      coarseBins: 0,
+      typical: null,
+      typicalDays: 0,
+    })
+    const [g] = groupSuggestions(spikes)
+    const [zero] = groupSuggestions([sugg('Nordic Loop', 'zero-run', '2024-01-14T00:00', '2024-01-17T00:00', 0)])
+    const day = ms(2024, 1, 14)
+    const filled = new Map([[profileKey('Nordic Loop', day), profile('Nordic Loop', day, Array.from({ length: 24 }, () => 3))]])
+    const empty = new Map([[profileKey('Nordic Loop', day), profile('Nordic Loop', day, Array.from({ length: 24 }, () => null))]])
+    expect(anyHourlyChart([g], filled)).toBe(true)
+    expect(anyHourlyChart([g], empty)).toBe(false)
+    expect(anyHourlyChart([g], new Map())).toBe(false)
+    // Zero runs get no chart even when their day has a profile.
+    expect(anyHourlyChart([zero], filled)).toBe(false)
+    expect(anyHourlyChart([], filled)).toBe(false)
+  })
+
+  it('suggestionMarks marks the groups to review for the site, and only the shown ignored group', () => {
+    const ridgeHigh = sugg('Ridge Trail', 'high-day', '2024-01-14T00:00', '2024-01-15T00:00', 900)
+    const ridgeZero = sugg('Ridge Trail', 'zero-run', '2024-03-01T00:00', '2024-03-06T00:00', 0)
+    const nordicHigh = sugg('Nordic Loop', 'high-day', '2024-02-01T00:00', '2024-02-02T00:00', 900)
+    const lists = {
+      review: groupSuggestions([...spikes, ridgeHigh]),
+      ignored: groupSuggestions([nordicHigh, ridgeZero]),
+    }
+    const nordic = { id: spikes[0].id, start: ms(2024, 1, 14, 2), end: ms(2024, 1, 14, 6), label: 'Spike hours' }
+    expect(suggestionMarks(lists, 'Nordic Loop', null)).toEqual([nordic])
+    // A focused group to review changes nothing; an ignored one from another site isn't marked.
+    expect(suggestionMarks(lists, 'Nordic Loop', spikes[0].id)).toEqual([nordic])
+    expect(suggestionMarks(lists, 'Nordic Loop', ridgeZero.id)).toEqual([nordic])
+    expect(suggestionMarks(lists, 'Nordic Loop', nordicHigh.id)).toEqual([
+      nordic,
+      { id: nordicHigh.id, start: ms(2024, 2, 1), end: ms(2024, 2, 2), label: 'Unusual high day (ignored)' },
+    ])
+    expect(suggestionMarks(lists, 'Ridge Trail', null)).toEqual([{ id: ridgeHigh.id, start: ms(2024, 1, 14), end: ms(2024, 1, 15), label: 'Unusual high day' }])
+    expect(suggestionMarks(lists, null, null)).toEqual([])
   })
 })
 

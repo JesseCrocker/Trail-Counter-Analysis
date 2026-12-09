@@ -18,9 +18,11 @@ import {
   SEASON_PRESETS,
   setSeason,
   setSiteSettings,
+  undismissSuggestions,
   updateExclusion,
 } from '../../src/lib/config'
 import { sha256Hex } from '../../src/lib/hash'
+import { formatDate } from '../../src/lib/time'
 import { dayStart, parseIsoLocal } from '../../src/lib/time'
 import { generateSampleFiles } from '../../src/lib/sample'
 import type { ProjectConfig, ProjectFileEntry } from '../../src/lib/types'
@@ -262,14 +264,49 @@ describe('Engine memoisation', () => {
     expect(s6.analysis).toBe(s5.analysis)
     expect(engine.runs).toMatchObject({ process: 3, analyze: 4 })
 
-    // Dismissing a suggestion re-runs the suggestions only.
+    // Dismissing a suggestion re-runs the merge suggestions only: exclusion suggestions are found without reading
+    // the dismissed ids (they are only split again into the lists to review and ignored).
     const merges = s6.mergeSuggestions
     expect(merges.length).toBeGreaterThan(0)
     config = dismissSuggestion(config, merges[0].id)
     const s7 = await engine.compute(config)
     expect(s7.mergeSuggestions.map((m) => m.id)).not.toContain(merges[0].id)
     expect(s7.analysis).toBe(s6.analysis)
-    expect(engine.runs).toMatchObject({ process: 3, analyze: 4, mergeSuggestions: 4, exclusionSuggestions: 4 })
+    expect(engine.runs).toMatchObject({ process: 3, analyze: 4, mergeSuggestions: 4, exclusionSuggestions: 3 })
+  })
+
+  it('moves an ignored exclusion suggestion to ignoredExclusionSuggestions and back without re-detecting', async () => {
+    const { engine } = await loaded()
+    let config = defaultConfig()
+    const s0 = await engine.compute(config)
+    expect(s0.exclusionSuggestions.length).toBeGreaterThan(0)
+    expect(s0.ignoredExclusionSuggestions).toEqual([])
+    const target = s0.exclusionSuggestions[0]
+    const runs = engine.runs.exclusionSuggestions
+
+    config = dismissSuggestion(config, target.id)
+    const s1 = await engine.compute(config)
+    expect(s1.exclusionSuggestions.map((s) => s.id)).toEqual(s0.exclusionSuggestions.slice(1).map((s) => s.id))
+    expect(s1.ignoredExclusionSuggestions).toEqual([target])
+    expect(engine.runs.exclusionSuggestions).toBe(runs)
+    // The ignored suggestion keeps its hourly profile (the same profiles, not recomputed), so its chart still shows.
+    expect(['high-day', 'spike-hour']).toContain(target.kind)
+    expect(s1.suggestionDays).toBe(s0.suggestionDays)
+    expect(s1.suggestionDays.some((p) => p.site === target.site && formatDate(p.date) === target.start.slice(0, 10))).toBe(true)
+
+    config = undismissSuggestions(config, [target.id])
+    const s2 = await engine.compute(config)
+    expect(s2.exclusionSuggestions).toEqual(s0.exclusionSuggestions)
+    expect(s2.ignoredExclusionSuggestions).toEqual([])
+    expect(engine.runs.exclusionSuggestions).toBe(runs)
+
+    // An exclusion covering an ignored suggestion takes it out of the ignored list too.
+    config = dismissSuggestion(config, target.id)
+    config = addExclusion(config, { appliesTo: { kind: 'site', name: target.site }, start: target.start, end: target.end, reason: 'Spike' })
+    const s3 = await engine.compute(config)
+    expect(s3.ignoredExclusionSuggestions).toEqual([])
+    expect(s3.exclusionSuggestions.map((s) => s.id)).not.toContain(target.id)
+    expect(engine.runs.exclusionSuggestions).toBe(runs + 1)
   })
 
   it('recomputes after files are added or removed even when the config is unchanged', async () => {
